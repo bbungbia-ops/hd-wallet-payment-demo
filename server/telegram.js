@@ -108,7 +108,7 @@ export function createTelegram({ telegramBotToken: token, telegramChatId: chatId
       connect(commands)
     },
     send(text) {
-      // Trang demo mở cho mọi người, nên bỏ bớt khi có quá nhiều tin chờ gửi.
+      // Trang mở cho mọi người, nên bỏ bớt khi có quá nhiều tin chờ gửi.
       if (!token || !chatId || queue.length >= 20) return false
       queue.push(text)
       sending ??= drain().finally(() => (sending = null))

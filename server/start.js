@@ -4,6 +4,7 @@ import { startChain } from './chain.js'
 import { openDb } from './db.js'
 import { createAddressService, createSignerWallet } from './hd.js'
 import { createOrderService } from './orders.js'
+import { createMailer } from './mailer.js'
 import { createRateService } from './rate.js'
 import { caseText, createTelegram, paidText } from './telegram.js'
 import { COMMANDS, createSupport } from './support.js'
@@ -24,13 +25,15 @@ export async function start(overrides = {}) {
     paid: (order) => telegram.send(paidText(order)),
     caseOpened: (order, type, wei) => telegram.send(caseText(order, type, wei)),
   }
-  const orders = createOrderService({ db, addresses, provider: chain.provider, rates, merchantAlerts, config })
+  const orders = createOrderService({ db, addresses, provider: chain.provider, rates, merchantAlerts, onEmail: () => mailer.kick(), config })
   const support = createSupport({ db, orders, telegram, config })
+  const mailer = createMailer({ db, getOrder: orders.getOrder, getCase: orders.getCase, supportUrl: support.url, config })
+  mailer.start()
   telegram.start(support.onUpdate, COMMANDS)
   const watcher = createWatcher({ db, provider: chain.provider, orders, config })
   watcher.start()
 
-  const app = createApp({ db, chain, signer, addresses, orders, watcher, rates, telegram, support, config })
+  const app = createApp({ db, chain, signer, addresses, orders, watcher, rates, telegram, support, mailer, config })
   const server = await new Promise((resolve, reject) => {
     const s = app.listen(config.port, '0.0.0.0', () => resolve(s))
     s.on('error', reject)
@@ -42,6 +45,7 @@ export async function start(overrides = {}) {
       await new Promise((resolve) => server.close(resolve))
       await watcher.stop()
       await telegram.stop()
+      await mailer.stop()
       await chain.stop()
       db.close()
     },

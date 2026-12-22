@@ -28,7 +28,7 @@ function rateLimit(max, windowMs = 60_000) {
   }
 }
 
-export function createApp({ db, chain, signer, addresses, orders, watcher, rates, telegram, support, config }) {
+export function createApp({ db, chain, signer, addresses, orders, watcher, rates, telegram, support, mailer, config }) {
   const app = express()
   app.disable('x-powered-by')
   app.set('trust proxy', 1)
@@ -47,7 +47,7 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
     telegram.handle(req.body)
   })
 
-  const auth = createAuth({ db, config })
+  const auth = createAuth({ db, mailer, config })
   const buyer = auth.require('buyer')
   const merchant = auth.require('merchant')
   const api = express.Router()
@@ -79,15 +79,18 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
     res.json({
       chainId: config.chainId, required: config.requiredConfirmations, windowSec: config.paymentWindowSec,
       watcherSec: config.watcherIntervalMs / 1000, telegramUrl: support.url(), rate: { cents: rate.cents, source: rate.source, provider: rate.provider },
-      demoBuyer: { email: config.buyerEmail, password: config.buyerPassword },
-      demoMerchant: process.env.MERCHANT_PASSWORD ? null : { email: config.merchantEmail, password: config.merchantPassword },
+      emailCodes: mailer.enabled,
     })
   })
   api.get('/products', (req, res) => res.json(db.all('SELECT * FROM products ORDER BY product_id')))
   api.get('/me', auth.me)
   api.get('/support-link', buyer, (req, res) => res.json({ url: support.linkFor(req.customerId) }))
-  const authLimit = rateLimit(20)
-  api.post('/register', authLimit, auth.register)
+  const authLimit = rateLimit(40) // cả lớp có thể dùng chung một địa chỉ IP
+  const codeLimit = rateLimit(30, 3_600_000) // Gmail chỉ cho gửi khoảng 100 thư mỗi ngày
+  api.post('/register', authLimit, codeLimit, auth.register)
+  api.post('/register/confirm', authLimit, auth.confirm)
+  api.post('/password/forgot', authLimit, codeLimit, auth.forgot)
+  api.post('/password/reset', authLimit, auth.reset)
   api.post('/login', authLimit, auth.login('buyer'))
   api.post('/logout', auth.logout('buyer'))
   api.post('/merchant/login', authLimit, auth.login('merchant'))
@@ -160,45 +163,53 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
   caseAction('refund', (caseId, req) => orders.recordRefund(caseId, req.body?.txHash))
   caseAction('remind', (caseId) => orders.remind(caseId))
 
-  // Công cụ demo: ví giả lập và điều khiển mạng thử. Không thuộc hệ thống thật.
-  const demo = express.Router()
-  demo.get('/chain', async (req, res) => {
-    const block = await chain.provider.getBlock('latest')
-    res.json({ height: block.number, hash: block.hash, timestamp: block.timestamp })
-  })
-  // Số block được đọc 3 giây một lần nên không tính vào giới hạn thao tác.
-  demo.use(rateLimit(60))
+  // Mạng local: số block và ETH của mạng này cho ví của khách.
   const parseTo = (value) => {
     if (!/^0x[0-9a-fA-F]{40}$/.test(value ?? '')) throw new ApiError(400, 'Invalid address.')
     return value.toLowerCase()
   }
-  demo.post('/faucet', async (req, res) => {
+  api.post('/network/faucet', rateLimit(60), async (req, res) => {
     res.json({ txHash: await chain.sendFromFunder({ to: parseTo(req.body?.address), value: parseEther('5') }) })
   })
-  demo.post('/exchange-withdraw', buyer, async (req, res) => {
+
+  // Trang Simulator của chủ shop: tạo các tình huống thanh toán và sự cố mạng trên mạng local.
+  const simulator = express.Router()
+  simulator.use(merchant)
+  const anyOrder = (value) => {
+    const order = orders.getOrder(id(value))
+    if (!order) throw new ApiError(404, 'Order not found.')
+    return order
+  }
+  simulator.get('/', async (req, res) => {
+    const list = db.all('SELECT * FROM orders ORDER BY order_id DESC LIMIT 30')
+    res.json({ height: await chain.provider.getBlockNumber(), orders: list.map((o) => orders.view(o, { merchant: true })) })
+  })
+  simulator.use(rateLimit(60))
+  simulator.post('/exchange-withdraw', async (req, res) => {
     const to = parseTo(req.body?.to)
     const amount = String(req.body?.amountWei ?? '')
     if (!/^[1-9]\d{0,21}$/.test(amount) || BigInt(amount) > parseEther('1000')) throw new ApiError(400, 'Invalid amount.')
     const send = req.body?.viaContract ? chain.sendViaContract(to, BigInt(amount)) : chain.sendFromFunder({ to, value: BigInt(amount) })
     res.json({ txHash: await send })
   })
-  demo.post('/orders/:id/expire', buyer, (req, res) => {
-    const order = ownOrder(req)
+  simulator.post('/orders/:id/expire', (req, res) => {
+    const order = anyOrder(req.params.id)
     if (order.status !== 'PENDING_PAYMENT') throw new ApiError(409, 'Only an order waiting for payment can be skipped past its deadline.')
     const createdAt = Math.floor(Date.now() / 1000) - config.paymentWindowSec - 1
     db.run('UPDATE orders SET created_at = ?, expires_at = ? WHERE order_id = ?', createdAt, createdAt + config.paymentWindowSec, order.order_id)
     res.json({ ok: true })
   })
-  demo.post('/orders/:id/reorg', buyer, async (req, res) => {
-    const order = ownOrder(req)
+  simulator.post('/orders/:id/reorg', async (req, res) => {
+    const order = anyOrder(req.params.id)
     const tx = orders.liveTxs(order.order_id).filter((t) => t.chain_status === 'CONFIRMING').at(-1)
     if (!tx) throw new ApiError(409, 'A reorg needs a transaction that is still confirming.')
-    const result = await chain.simulateReorg(tx.tx_hash, { dropTarget: req.body?.mode === 'drop' })
-    res.json(result)
+    res.json(await chain.simulateReorg(tx.tx_hash, { dropTarget: req.body?.mode === 'drop' }))
   })
+  api.use('/merchant/simulator', simulator)
+
   // Ví ký hoàn tiền của Merchant. Backend chỉ giữ xpub; khóa riêng nằm trong đối tượng signer.
   const sentRefunds = new Map()
-  demo.post('/signer/refund', merchant, async (req, res) => {
+  api.post('/merchant/signer/refund', merchant, rateLimit(60), async (req, res) => {
     const kase = orders.getCase(id(req.body?.caseId))
     if (kase?.status !== 'REFUND_IN_PROGRESS') throw new ApiError(409, 'The refund address of this case is not verified yet.')
     if (!sentRefunds.has(kase.case_id)) {
@@ -208,7 +219,7 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
         const gasPrice = await orders.refundGasPrice()
         const value = BigInt(kase.amount_wei) - 21_000n * gasPrice
         if (value <= 0n) throw new ApiError(409, 'The amount due is not larger than the gas fee.')
-        if ((await chain.provider.getCode(kase.refund_address)) !== '0x') throw new ApiError(409, 'The refund address is a contract. The demo signer only sends to normal wallets.')
+        if ((await chain.provider.getCode(kase.refund_address)) !== '0x') throw new ApiError(409, 'The refund address is a contract. The signing wallet only sends to normal wallets.')
         const nonce = await chain.provider.getTransactionCount(wallet.address, 'pending')
         const raw = await wallet.signTransaction({
           type: 0, chainId: config.chainId, nonce, to: kase.refund_address, value, gasLimit: 21_000n, gasPrice,
@@ -220,11 +231,10 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
     }
     res.json({ txHash: await sentRefunds.get(kase.case_id) })
   })
-  api.use('/demo', demo)
   api.use((req, res) => res.status(404).json({ error: 'Unknown API route.' }))
   app.use('/api', api)
 
-  // Cổng RPC công khai để MetaMask kết nối vào mạng demo.
+  // Cổng RPC công khai để MetaMask kết nối vào mạng local.
   const rpcLimit = rateLimit(1200)
   app.use('/rpc', (req, res, next) => {
     res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' })

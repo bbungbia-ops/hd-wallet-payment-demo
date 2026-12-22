@@ -1,11 +1,15 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import bcrypt from 'bcryptjs'
+import { codeEmail } from './emails.js'
 import { ApiError } from './orders.js'
 
 const COST = 8
 const MAX_AGE = 12 * 3600
+const CODE_AGE = 600
+const CODE_GAP = 60
+const CODE_TRIES = 5
 
-export function createAuth({ db, config }) {
+export function createAuth({ db, mailer, config }) {
   // Khóa đổi mỗi lần khởi động: CSDL cũng được tạo lại nên phiên cũ không còn nghĩa.
   const secret = randomBytes(32)
   const sign = (text) => createHmac('sha256', secret).update(text).digest('base64url')
@@ -15,8 +19,32 @@ export function createAuth({ db, config }) {
   const addCustomer = (email, hash) =>
     Number(db.run('INSERT INTO customers (email, password_hash, created_at) VALUES (?, ?, ?)', email, hash, now()).lastInsertRowid)
 
-  addCustomer(config.buyerEmail, bcrypt.hashSync(config.buyerPassword, COST))
-  db.run('INSERT INTO merchant_accounts (email, password_hash) VALUES (?, ?)', config.merchantEmail, bcrypt.hashSync(config.merchantPassword, COST))
+  if (config.buyerEmail && config.buyerPassword) addCustomer(config.buyerEmail, bcrypt.hashSync(config.buyerPassword, COST))
+  const merchantPassword = config.merchantPassword || randomBytes(9).toString('base64url')
+  if (!config.merchantPassword) console.log(`Chưa đặt MERCHANT_PASSWORD. Lần chạy này chủ shop đăng nhập bằng ${config.merchantEmail} / ${merchantPassword}`)
+  db.run('INSERT INTO merchant_accounts (email, password_hash) VALUES (?, ?)', config.merchantEmail, bcrypt.hashSync(merchantPassword, COST))
+
+  // Mã 6 số gửi qua email, chứng minh khách đọc được hộp thư đó. Khóa: mục đích + email.
+  const codes = new Map()
+  function issueCode(purpose, email, hash = null) {
+    const key = `${purpose}:${email}`
+    for (const [k, c] of codes) if (c.expires < now()) codes.delete(k)
+    const wait = (codes.get(key)?.created ?? 0) + CODE_GAP - now()
+    if (wait > 0) throw new ApiError(429, `We just sent a code. Wait ${wait} seconds to get a new one.`)
+    if (codes.size >= 1000) throw new ApiError(503, 'Too many requests. Try again in a few minutes.')
+    const code = String(randomInt(1_000_000)).padStart(6, '0')
+    codes.set(key, { code, hash, tries: 0, created: now(), expires: now() + CODE_AGE })
+    return { key, code }
+  }
+  function useCode(purpose, email, given) {
+    const key = `${purpose}:${email}`
+    const entry = codes.get(key)
+    if (!entry || entry.expires < now() || entry.tries >= CODE_TRIES) throw new ApiError(400, 'This code is no longer valid. Request a new one.')
+    entry.tries++
+    if (String(given ?? '').trim() !== entry.code) throw new ApiError(400, 'Incorrect code. Check the newest email from us.')
+    codes.delete(key)
+    return entry
+  }
 
   const cookieName = (role) => `shop_${role}`
   function startSession(req, res, role, id) {
@@ -36,10 +64,14 @@ export function createAuth({ db, config }) {
     return parts[0] === role && Number(parts[2]) > now() ? Number(parts[1]) : null
   }
 
+  const cleanEmail = (value) => {
+    const email = String(value ?? '').trim().toLowerCase()
+    if (!/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(email) || email.length > 200) throw new ApiError(400, 'Enter a valid email address.')
+    return email
+  }
   const clean = (body) => {
-    const email = String(body?.email ?? '').trim().toLowerCase()
+    const email = cleanEmail(body?.email)
     const password = String(body?.password ?? '')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new ApiError(400, 'Enter a valid email address.')
     if (password.length < 8 || Buffer.byteLength(password) > 72) throw new ApiError(400, 'The password needs at least 8 characters.')
     return { email, password }
   }
@@ -49,8 +81,46 @@ export function createAuth({ db, config }) {
       const { email, password } = clean(req.body)
       const hash = await bcrypt.hash(password, COST)
       if (db.get('SELECT 1 FROM customers WHERE email = ?', email)) throw new ApiError(409, 'This email is already registered. Log in instead.')
+      if (!mailer.enabled) {
+        startSession(req, res, 'buyer', addCustomer(email, hash))
+        return res.status(201).json({ email })
+      }
+      const { key, code } = issueCode('register', email, hash)
+      try {
+        await mailer.send(email, codeEmail(code, 'register'))
+      } catch (error) {
+        codes.delete(key)
+        console.warn('Không gửi được mã xác minh:', error.message)
+        throw new ApiError(502, 'We could not send the email. Check the address and try again in a moment.')
+      }
+      res.status(202).json({ email, codeSent: true })
+    },
+    confirm(req, res) {
+      const email = cleanEmail(req.body?.email)
+      const { hash } = useCode('register', email, req.body?.code)
+      if (db.get('SELECT 1 FROM customers WHERE email = ?', email)) throw new ApiError(409, 'This email is already registered. Log in instead.')
       startSession(req, res, 'buyer', addCustomer(email, hash))
       res.status(201).json({ email })
+    },
+    // Trả lời giống nhau dù email có tài khoản hay không, để không lộ ai là khách của shop.
+    forgot(req, res) {
+      const email = cleanEmail(req.body?.email)
+      if (!mailer.enabled) throw new ApiError(503, 'Password reset is not available right now. Contact support.')
+      const { code } = issueCode('reset', email)
+      if (db.get('SELECT 1 FROM customers WHERE email = ?', email)) {
+        mailer.send(email, codeEmail(code, 'reset')).catch((error) => console.warn('Không gửi được mã đặt lại mật khẩu:', error.message))
+      }
+      res.status(202).json({ email, codeSent: true })
+    },
+    async reset(req, res) {
+      const { email, password } = clean(req.body)
+      const hash = await bcrypt.hash(password, COST)
+      useCode('reset', email, req.body?.code)
+      const row = db.get('SELECT customer_id FROM customers WHERE email = ?', email)
+      if (!row) throw new ApiError(400, 'This code is no longer valid. Request a new one.')
+      db.run('UPDATE customers SET password_hash = ? WHERE customer_id = ?', hash, row.customer_id)
+      startSession(req, res, 'buyer', row.customer_id)
+      res.json({ email })
     },
     login: (role) => async (req, res) => {
       const { email, password } = clean(req.body)

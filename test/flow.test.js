@@ -59,7 +59,7 @@ async function refund(order, address) {
   const r2 = await merchant(`/merchant/cases/${kase.case_id}/verify`, { approve: true })
   assert.equal(r2.status, 200, JSON.stringify(r2.body))
   assert.equal(r2.body.case.status, 'REFUND_IN_PROGRESS')
-  const sent = await merchant('/demo/signer/refund', { caseId: kase.case_id })
+  const sent = await merchant('/merchant/signer/refund', { caseId: kase.case_id })
   assert.equal(sent.status, 200, JSON.stringify(sent.body))
   const done = await until(async () => {
     const r = await merchant(`/merchant/cases/${kase.case_id}/refund`, { txHash: sent.body.txHash })
@@ -72,13 +72,14 @@ async function refund(order, address) {
 }
 
 before(async () => {
-  app = await start({ port: 0, blockTimeMs: 60, watcherIntervalMs: 200, dbPath: ':memory:' })
+  app = await start({ port: 0, blockTimeMs: 60, watcherIntervalMs: 200, dbPath: ':memory:', mailUrl: '',
+    buyerEmail: 'khach@example.com', buyerPassword: 'matkhau-khach', merchantEmail: 'shop@example.com', merchantPassword: 'matkhau-shop' })
   base = `http://127.0.0.1:${app.server.address().port}`
   provider = new JsonRpcProvider(base + '/rpc', 31337, { staticNetwork: true, cacheTimeout: -1, pollingInterval: 50 })
   wallet = Wallet.createRandom().connect(provider)
-  assert.equal((await buyer('/login', { email: 'buyer@demo.test', password: 'demo1234' })).status, 200)
-  assert.equal((await merchant('/merchant/login', { email: 'merchant@demo.test', password: 'demo1234' })).status, 200)
-  for (let i = 0; i < 3; i++) await buyer('/demo/faucet', { address: wallet.address })
+  assert.equal((await buyer('/login', { email: 'khach@example.com', password: 'matkhau-khach' })).status, 200)
+  assert.equal((await merchant('/merchant/login', { email: 'shop@example.com', password: 'matkhau-shop' })).status, 200)
+  for (let i = 0; i < 3; i++) await buyer('/network/faucet', { address: wallet.address })
   await until(async () => (await provider.getBalance(wallet.address)) === parseEther('15'), 'nhận ETH thử')
 })
 after(async () => {
@@ -140,7 +141,7 @@ test('phần dư nhỏ hơn phí gas: không gửi hoàn, chuyển đối soát'
 
 test('trả muộn, mua tiếp và được chấp nhận: tính vào doanh thu sau 40 xác nhận', async () => {
   const order = await newOrder()
-  await buyer(`/demo/orders/${order.order_id}/expire`, {})
+  await merchant(`/merchant/simulator/orders/${order.order_id}/expire`, {})
   await reach(order, 'EXPIRED')
   await pay(order)
   await reach(order, 'LATE_REVIEW')
@@ -153,8 +154,8 @@ test('trả muộn, mua tiếp và được chấp nhận: tính vào doanh thu 
 
 test('trả muộn, đổi sản phẩm từ ví sàn: khách phải điền địa chỉ, hoàn toàn bộ', async () => {
   const order = await newOrder('EXCHANGE')
-  await buyer(`/demo/orders/${order.order_id}/expire`, {})
-  await buyer('/demo/exchange-withdraw', { to: order.address, amountWei: order.amount_eth_wei })
+  await merchant(`/merchant/simulator/orders/${order.order_id}/expire`, {})
+  await merchant('/merchant/simulator/exchange-withdraw', { to: order.address, amountWei: order.amount_eth_wei })
   await reach(order, 'LATE_REVIEW')
   const { case_id } = await caseOf(order)
   const r = await merchant(`/merchant/cases/${case_id}/late-choice`, { choice: 'CHANGE_PRODUCT', reason: 'Khách đổi sang khăn lụa' })
@@ -171,7 +172,7 @@ test('trả muộn, đổi sản phẩm từ ví sàn: khách phải điền đ�
 
 test('tiền đến qua contract: phát hiện nhờ so số dư', async () => {
   const order = await newOrder('EXCHANGE')
-  await buyer('/demo/exchange-withdraw', { to: order.address, amountWei: order.amount_eth_wei, viaContract: true })
+  await merchant('/merchant/simulator/exchange-withdraw', { to: order.address, amountWei: order.amount_eth_wei, viaContract: true })
   await reach(order, 'NEEDS_REVIEW')
   const kase = await caseOf(order)
   assert.equal(kase.case_type, 'BALANCE_MISMATCH')
@@ -189,7 +190,7 @@ test('reorg: giao dịch sang block khác thì đếm lại, không áp lại h�
   app.db.run('UPDATE orders SET created_at = created_at - 890, expires_at = expires_at - 890 WHERE order_id = ?', order.order_id)
   const drift = async () => (await provider.getBlock('latest')).timestamp - Date.now() / 1000
   const before = await drift()
-  const r = await buyer(`/demo/orders/${order.order_id}/reorg`, { mode: 'reinclude' })
+  const r = await merchant(`/merchant/simulator/orders/${order.order_id}/reorg`, { mode: 'reinclude' })
   assert.equal(r.status, 200, JSON.stringify(r.body))
   // Test đào 16 block mỗi giây thật nên giờ chuỗi vốn đã chạy trước; reorg không được cộng thêm vào đó.
   assert.ok((await drift()) - before < 15, 'reorg không được đẩy đồng hồ chuỗi về tương lai')
@@ -209,11 +210,11 @@ test('reorg của đơn này không làm mất tiền của đơn khác, kể c�
   const fresh = Wallet.createRandom().connect(provider)
   await pay(first)
   await reach(first, 'CONFIRMING')
-  await buyer('/demo/faucet', { address: fresh.address })
+  await buyer('/network/faucet', { address: fresh.address })
   await until(async () => (await provider.getBalance(fresh.address)) > 0n, 'cấp ETH')
   await fresh.sendTransaction({ to: other.address, value: BigInt(other.amount_eth_wei) })
   await reach(other, 'CONFIRMING')
-  const r = await buyer(`/demo/orders/${first.order_id}/reorg`, { mode: 'reinclude' })
+  const r = await merchant(`/merchant/simulator/orders/${first.order_id}/reorg`, { mode: 'reinclude' })
   assert.equal(r.status, 200, JSON.stringify(r.body))
   await reach(first, 'COMPLETED')
   await reach(other, 'COMPLETED')
@@ -222,13 +223,13 @@ test('reorg của đơn này không làm mất tiền của đơn khác, kể c�
 
 test('reorg làm mất giao dịch: đơn chuyển đối soát, trả lại được', async () => {
   const order = await newOrder('EXCHANGE')
-  await buyer('/demo/exchange-withdraw', { to: order.address, amountWei: order.amount_eth_wei })
+  await merchant('/merchant/simulator/exchange-withdraw', { to: order.address, amountWei: order.amount_eth_wei })
   await reach(order, 'CONFIRMING')
-  assert.equal((await buyer(`/demo/orders/${order.order_id}/reorg`, { mode: 'drop' })).status, 200)
+  assert.equal((await merchant(`/merchant/simulator/orders/${order.order_id}/reorg`, { mode: 'drop' })).status, 200)
   const lost = await reach(order, 'NEEDS_REVIEW')
   assert.equal(lost.transactions[0].chain_status, 'DROPPED')
   await assertBalanced()
-  await buyer('/demo/exchange-withdraw', { to: order.address, amountWei: order.amount_eth_wei })
+  await merchant('/merchant/simulator/exchange-withdraw', { to: order.address, amountWei: order.amount_eth_wei })
   await reach(order, 'COMPLETED')
   await assertBalanced()
 })
@@ -253,9 +254,13 @@ test('phân quyền và RPC công khai', async () => {
   const stranger = client()
   assert.equal((await stranger('/merchant/dashboard')).status, 401)
   assert.equal((await stranger('/orders/1001')).status, 401)
-  await stranger('/register', { email: 'nguoila@demo.vn', password: 'matkhau123' })
+  await stranger('/register', { email: 'nguoila@example.com', password: 'matkhau123' })
   assert.equal((await stranger('/orders/1001')).status, 404)
   assert.equal((await stranger('/merchant/cases')).status, 401)
+  assert.equal((await stranger('/merchant/simulator')).status, 401)
+  assert.equal((await stranger('/merchant/simulator/orders/1001/expire', {})).status, 401)
+  assert.equal((await stranger('/merchant/simulator/exchange-withdraw', {})).status, 401)
+  assert.equal(/password|matkhau/i.test(JSON.stringify((await stranger('/config')).body)), false)
   for (const method of ['evm_mine', 'hardhat_setBalance', 'eth_sendTransaction', 'eth_accounts']) {
     const res = await fetch(base + '/rpc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 1, method, params: [] }) })
     assert.equal((await res.json()).error.code, -32601, method)

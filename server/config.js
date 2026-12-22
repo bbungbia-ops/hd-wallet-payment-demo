@@ -18,8 +18,10 @@ export const config = {
   telegramUrl: process.env.TELEGRAM_URL || '',
   telegramBotToken: (process.env.TELEGRAM_BOT_TOKEN || '').trim(),
   telegramChatId: (process.env.TELEGRAM_CHAT_ID || '').trim(),
-  merchantEmail: process.env.MERCHANT_EMAIL || 'merchant@demo.test',
-  merchantPassword: process.env.MERCHANT_PASSWORD || 'demo1234',
-  buyerEmail: 'buyer@demo.test',
-  buyerPassword: 'demo1234',
+  mailUrl: (process.env.MAIL_URL || '').trim(),
+  merchantEmail: (process.env.MERCHANT_EMAIL || 'owner@moclam.local').trim().toLowerCase(),
+  merchantPassword: process.env.MERCHANT_PASSWORD || '', // trống thì sinh ngẫu nhiên và in ra log
+  // Tài khoản khách tạo sẵn mỗi lần khởi động, không bắt buộc.
+  buyerEmail: (process.env.BUYER_EMAIL || '').trim().toLowerCase(),
+  buyerPassword: process.env.BUYER_PASSWORD || '',
 }

@@ -47,3 +47,22 @@ export function renderEmail(type, order, kase) {
       }
   }
 }
+
+export const codeEmail = (code, purpose) => ({
+  subject: `${code} is your Mộc Lam verification code`,
+  body: [`Enter ${code} on the Mộc Lam site to ${purpose === 'register' ? 'finish creating your account' : 'set a new password'}. It works for 10 minutes.`,
+    'Our staff never ask for this code. If you did not request it, ignore this email.'],
+})
+
+const escape = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+
+export const toText = (body, { link, supportUrl }) =>
+  [...body, link && `${link.label}: ${link.url}`, supportUrl && `Support: ${supportUrl}`, 'Mộc Lam Craft'].filter(Boolean).join('\n\n')
+
+export const toHtml = (subject, body, { link, supportUrl }) => `<!doctype html><html><body style="margin:0;padding:24px 12px;background:#efe6d8;font-family:Arial,sans-serif;color:#241812">
+<div style="max-width:560px;margin:0 auto;background:#fffaf2;border-radius:12px;overflow:hidden">
+<div style="background:#241812;color:#e3bd6b;padding:18px 24px;font-size:18px;font-weight:bold">Mộc Lam Craft</div>
+<div style="padding:24px;font-size:15px;line-height:1.55;word-break:break-word"><h1 style="margin:0 0 16px;font-size:20px;line-height:1.3">${escape(subject)}</h1>
+${body.map((line) => `<p style="margin:0 0 14px">${escape(line)}</p>`).join('\n')}
+${link ? `<p style="margin:20px 0"><a href="${escape(link.url)}" style="background:#8a3b1e;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">${escape(link.label)}</a></p>` : ''}
+${supportUrl ? `<p style="margin:20px 0 0;font-size:13px;color:#6d5b4a">Need help? Message our <a href="${escape(supportUrl)}" style="color:#8a3b1e">support on Telegram</a>.</p>` : ''}</div></div></body></html>`

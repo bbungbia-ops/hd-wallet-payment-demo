@@ -389,14 +389,12 @@ figcaption { margin-top: 0.625rem; color: var(--muted); font-size: 0.8125rem; li
 .checks .no::before { content: '…'; background: #9a6a08; }
 .signer { display: grid; justify-items: start; gap: 0.625rem; padding: 0.875rem 1rem; border: 1.5px dashed #a89474; border-radius: 10px; background: var(--paper); font-size: 0.875rem; }
 
-.demo { display: grid; grid-template-columns: 1fr 1.25fr 1.4fr; gap: 1rem 2rem; padding: 1.25rem 1.5rem; border: 1.5px dashed #a89474; border-radius: 14px; font-size: 0.875rem; }
-.cols-pay .demo { grid-template-columns: 1fr 1fr; }
-.cols-pay .demo > :first-child { grid-column: 1 / -1; }
-.demo h2 { font-size: 1.125rem; }
-.demo h3 { margin-bottom: 0.5rem; font-size: 0.9375rem; }
-.demo .check { margin-top: 0.625rem; }
-.demo-message, .demo > .note { grid-column: 1 / -1; font-weight: 600; }
-.demo-message:empty { display: none; }
+.sim { display: grid; grid-template-columns: 1fr 1.25fr 1.4fr; gap: 1rem 2rem; padding: 1.25rem 1.5rem; border: 1.5px dashed #a89474; border-radius: 14px; font-size: 0.875rem; }
+.sim h2 { font-size: 1.125rem; }
+.sim h3 { margin-bottom: 0.5rem; font-size: 0.9375rem; }
+.sim .check { margin-top: 0.625rem; }
+.sim-message, .sim > .note { grid-column: 1 / -1; font-weight: 600; }
+.sim-message:empty { display: none; }
 
 /* Chuyển động. data-motion do motion.js đặt; "off" dừng mọi thứ. */
 @keyframes rise { from { opacity: 0; scale: 0.82; } }
@@ -448,7 +446,7 @@ figcaption { margin-top: 0.625rem; color: var(--muted); font-size: 0.8125rem; li
   .cols-dash, .cols-pay, .cols-status { grid-template-columns: minmax(0, 1fr); }
   .cols-case, .cols-merchant { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .villages { grid-template-columns: minmax(0, 1fr); }
-  .demo, .cols-pay .demo { grid-template-columns: 1fr; }
+  .sim { grid-template-columns: 1fr; }
 }
 @media (max-width: 58rem) {
   .hero { grid-template-columns: 1fr; min-height: 0; }

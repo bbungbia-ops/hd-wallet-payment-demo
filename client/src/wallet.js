@@ -1,15 +1,15 @@
 import { JsonRpcProvider, Wallet, toQuantity } from 'ethers'
 import { api } from './api.js'
 
-const KEY = 'demo-wallet-key'
+const KEY = 'local-wallet-key'
 export const rpcUrl = () => `${location.origin}/rpc`
 
 let provider
 export const getProvider = (chainId) =>
   (provider ??= new JsonRpcProvider(rpcUrl(), chainId, { staticNetwork: true, cacheTimeout: -1, pollingInterval: 2000 }))
 
-// Ví thử của trình duyệt, đóng vai ví tự quản lý. Chỉ chứa ETH giả của mạng demo.
-export function demoWallet(chainId) {
+// Ví thử của trình duyệt, đóng vai ví tự quản lý. Chỉ dùng trên mạng local.
+export function localWallet(chainId) {
   let key = localStorage.getItem(KEY)
   if (!/^0x[0-9a-f]{64}$/.test(key ?? '')) {
     key = Wallet.createRandom().privateKey
@@ -19,13 +19,13 @@ export function demoWallet(chainId) {
 }
 
 export async function fund(address, chainId) {
-  const { txHash } = await api('/demo/faucet', { address })
+  const { txHash } = await api('/network/faucet', { address })
   await getProvider(chainId).waitForTransaction(txHash, 1, 20_000)
 }
 
 // Trả bằng ví thử: tự nạp ETH thử nếu ví chưa đủ, rồi ký và gửi ngay trong trình duyệt.
-export async function payFromDemoWallet(to, wei, chainId) {
-  const wallet = demoWallet(chainId)
+export async function payFromLocalWallet(to, wei, chainId) {
+  const wallet = localWallet(chainId)
   const reserve = 10n ** 16n
   for (let i = 0; i < 20 && (await wallet.provider.getBalance(wallet.address)) < BigInt(wei) + reserve; i++) await fund(wallet.address, chainId)
   return (await wallet.sendTransaction({ to, value: BigInt(wei) })).hash
@@ -47,12 +47,12 @@ export async function payWithMetaMask(order, chainId) {
         if (error.code === 4001) throw error
         await ethereum.request({
           method: 'wallet_addEthereumChain',
-          params: [{ chainId: wanted, chainName: 'Mộc Lam Demo (Hardhat)', rpcUrls: [rpcUrl()], nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 } }],
+          params: [{ chainId: wanted, chainName: 'Hardhat Local (Mộc Lam)', rpcUrls: [rpcUrl()], nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 } }],
         })
       }
       if ((await ethereum.request({ method: 'eth_chainId' })) !== wanted) fail(`Your wallet is on another network. Switch to Hardhat Local (${chainId}) and try again.`)
     }
-    // Đọc số dư từ chính máy chủ này để biết MetaMask có trỏ đúng mạng demo không.
+    // Đọc số dư từ chính máy chủ này để biết MetaMask có trỏ đúng mạng local không.
     const balance = await getProvider(chainId).getBalance(from)
     if (balance <= BigInt(order.amount_eth_wei)) fail('MetaMask: insufficient funds for amount + gas fee. Nothing was sent; the order is unchanged.', { needsFunds: from })
     return await ethereum.request({

@@ -64,7 +64,7 @@ export async function startChain({ chainId, blockTimeMs }) {
       return hash
     })
 
-  // Ví giữ ETH của mạng demo: đóng vai vòi cấp ETH thử và ví nóng của sàn.
+  // Ví giữ ETH của mạng local: đóng vai vòi cấp ETH thử và ví nóng của sàn.
   let nextNonce = 0
   let funderTail = Promise.resolve()
   const sendFromFunder = ({ to = null, value = 0n, data = '0x', gasLimit = 21_000n }) => {
@@ -91,7 +91,7 @@ export async function startChain({ chainId, blockTimeMs }) {
     return sendFromFunder({ to: forwarder, value, data: '0x' + to.slice(2).padStart(64, '0'), gasLimit: 100_000n })
   }
 
-  // Giao dịch bị loại do chính ví demo gửi: thay bằng giao dịch khác cùng nonce, đúng kiểu
+  // Giao dịch bị loại do chính ví này gửi: thay bằng giao dịch khác cùng nonce, đúng kiểu
   // double-spend, để các giao dịch sau của ví này không bị kẹt vì hổng nonce.
   async function replaceIfOurs(hash) {
     const lost = Transaction.from(rawByHash.get(hash))
@@ -149,7 +149,7 @@ export async function startChain({ chainId, blockTimeMs }) {
     rpc,
     sendRaw: (raw) => {
       const tx = Transaction.from(raw)
-      if (tx.chainId !== BigInt(chainId)) throw new Error(`Wrong chainId, the demo network uses ${chainId}.`)
+      if (tx.chainId !== BigInt(chainId)) throw new Error(`Wrong chainId, this network uses ${chainId}.`)
       if (keccak256(raw) !== tx.hash) throw new Error('Invalid transaction.')
       return sendRaw(raw)
     },

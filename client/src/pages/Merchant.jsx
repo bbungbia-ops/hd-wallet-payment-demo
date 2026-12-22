@@ -8,7 +8,7 @@ import { Ago, Badge, Bar, CaseBadge, CopyButton, ErrorLine, Hash, Loading, Note,
 const Mono = ({ wei }) => <span className="mono">{ethFull(wei)}</span>
 
 export function MerchantLogin() {
-  const { config, me, reloadMe } = useStore()
+  const { me, reloadMe } = useStore()
   const [form, setForm] = useState({ email: '', password: '' })
   const { busy, error, run } = useAction()
   const { state } = useLocation()
@@ -33,7 +33,6 @@ export function MerchantLogin() {
           <label className="field">Password<input type="password" autoComplete="current-password" required {...field('password')} /></label>
           <button className="wide" disabled={busy}>{busy ? 'One moment…' : 'Sign in'}</button>
         </form>
-        {config.demoMerchant && <button type="button" className="ghost wide" disabled={busy} onClick={() => send(config.demoMerchant)}>Use demo account</button>}
       </section>
     </main>
   )
@@ -198,7 +197,7 @@ export function Cases() {
             <td><strong>{caseId(c.case_id)}</strong><div><span className={`badge t-${c.case_type}`}>{c.case_type}</span></div></td><td>#{c.order_id}<div><Badge code={c.order_status} raw /></div></td>
             <td><Mono wei={c.amount_wei} /></td><td>{c.confirmations === null ? '–' : `${c.confirmations}/${config.required}`}{!c.unlocked && <small>locked</small>}</td>
             <td><CaseBadge code={c.status} raw /><small className="mono">address: {c.refund_address_status}</small></td>
-            <td>{c.last_email ? <small className="mono">{c.last_email.email_type}<br />{c.last_email.status.toLowerCase()} {hms(c.last_email.sent_at)}</small> : '–'}</td>
+            <td>{c.last_email ? <small className="mono">{c.last_email.email_type}<br />{c.last_email.status.toLowerCase()} {c.last_email.sent_at && hms(c.last_email.sent_at)}</small> : '–'}</td>
             <td><Link className={`button small ${ACTION[c.status] ? 'blue' : 'ghost'}`} to={`/merchant/cases/${c.case_id}`}>{ACTION[c.status] ?? (CLOSED.includes(c.status) ? 'View' : 'Open')}</Link></td>
           </tr>
         ))}</tbody>
@@ -268,7 +267,7 @@ function RecordRefund({ kase, order, fee, act, busy, run }) {
       <Row label="Gas fee"><Mono wei={kase.refund_gas_fee_wei} /></Row><Row label="Recorded">{dayTime(kase.refunded_at)}</Row>
     </dl></section>
   )
-  const sign = () => run('sign', async () => setHash((await api('/demo/signer/refund', { caseId: kase.case_id })).txHash))
+  const sign = () => run('sign', async () => setHash((await api('/merchant/signer/refund', { caseId: kase.case_id })).txHash))
   return (
     <section className={open ? 'card focus' : 'card'}>
       <div className="title"><h2>Record refund</h2>{!open && <Tag tone="grey">locked</Tag>}</div>
@@ -279,7 +278,7 @@ function RecordRefund({ kase, order, fee, act, busy, run }) {
         {open && <Row label="Buyer gets about"><span className="mono">{eth6(net > 0n ? net : 0n)}</span> ETH after gas</Row>}
       </dl>
       {open && <div className="signer">
-        <p><b>Demo signing wallet.</b> Plays the Merchant’s hardware wallet. The Shop backend only holds the xpub, so it cannot sign.</p>
+        <p><b>Signing wallet.</b> Holds the private keys. The Shop backend only has the xpub, so it cannot sign.</p>
         <button type="button" className="ghost small" disabled={busy} onClick={sign}>{busy === 'sign' ? 'Signing…' : 'Sign and send refund'}</button>
       </div>}
       <form onSubmit={(e) => { e.preventDefault(); act('refund', { txHash: hash.trim() }) }}>
@@ -308,7 +307,7 @@ export function CaseDetail() {
   const first = emails[0]
   const steps = [
     ['done', 'Case opened by the Backend', `${kase.case_type} · amount due ${ethFull(kase.amount_wei)} ETH · ${dayTime(kase.created_at)}`],
-    first ? ['done', `Email sent to ${order.email}`, `${first.email_type} · ${first.status} ${hms(first.sent_at)}`] : ['off', 'No email for this case', 'The amount needs a manual review first'],
+    first ? [first.status === 'SENT' ? 'done' : 'now', first.status === 'SENT' ? `Email sent to ${order.email}` : `Email to ${order.email} not sent yet`, `${first.email_type} · ${first.status}${first.sent_at ? ` ${hms(first.sent_at)}` : ''}`] : ['off', 'No email for this case', 'The amount needs a manual review first'],
     late ? [at7 > 3 || accepted ? 'done' : 'now', 'Buyer contacted on Telegram', 'Outside the system'] : ['off', 'Buyer contacted on Telegram', 'Outside the system – optional for this case'],
     late ? [kase.late_choice ? 'done' : 'todo', 'Late payment choice recorded', kase.late_choice ? `${kase.late_choice} · ${kase.decision_reason}` : 'Keep, cancel or change product'] : ['off', 'Late payment choice recorded', 'Only for LATE_PAYMENT cases'],
     ...(accepted ? [['done', 'Accepted at the locked rate', 'The order continues to 40 confirmations; no refund']] : [
@@ -344,7 +343,7 @@ export function CaseDetail() {
           </section>
           <section className="card">
             <h2 className="label">Emails</h2>
-            {emails.length ? <table><tbody>{emails.map((e) => <tr key={e.notification_id}><td className="mono"><small>{e.email_type}</small></td><td><Tag tone="green">{e.status}</Tag></td><td>{dayTime(e.sent_at)}</td></tr>)}</tbody></table> : <p>No email was sent for this case.</p>}
+            {emails.length ? <table><tbody>{emails.map((e) => <tr key={e.notification_id}><td className="mono"><small>{e.email_type}</small></td><td><Tag tone={{ SENT: 'green', FAILED: 'red' }[e.status] ?? 'amber'}>{e.status}</Tag></td><td>{dayTime(e.sent_at ?? e.created_at)}</td></tr>)}</tbody></table> : <p>No email was sent for this case.</p>}
             {BUYER_TURN.includes(status) && <button type="button" className="ghost small" disabled={busy} onClick={() => act('remind')}>Send reminder email</button>}
           </section>
         </div>

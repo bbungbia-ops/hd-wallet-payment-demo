@@ -2,7 +2,7 @@
 
 Nhóm 2, đề tài 1. Cửa hàng đồ thủ công mỹ nghệ Việt Nam niêm yết giá USD, nhận ETH, mỗi đơn một địa chỉ sinh theo BIP32/39/44 tại `m/44'/60'/0'/0/index`. Đơn chỉ hoàn tất khi giao dịch có đủ 40 block xác nhận.
 
-Mạng Ethereum là Hardhat (chainId 31337) chạy ngay trong máy chủ, tạo 1 block mỗi giây. ETH ở đây không có giá trị thật.
+Mạng Ethereum là Hardhat (chainId 31337) chạy ngay trong máy chủ, tạo 1 block mỗi giây. Đừng gửi ETH từ mạng Ethereum thật vào các địa chỉ này.
 
 ## Chạy trên máy
 
@@ -15,11 +15,11 @@ npm start        # http://localhost:3000
 npm test         # chạy hệ thống thật với mọi tình huống thanh toán
 ```
 
-Tài khoản demo: khách `buyer@demo.test`, người bán `merchant@demo.test`, mật khẩu đều là `demo1234`.
+Khách tự đăng ký. Chủ shop vào `/merchant` bằng `MERCHANT_EMAIL` và `MERCHANT_PASSWORD`; chưa đặt mật khẩu thì máy chủ sinh một mật khẩu và in ra log lúc khởi động.
 
 ## Kịch bản trình diễn
 
-Giao diện viết bằng tiếng Anh như hình W0 đến W9 trong báo cáo. Khung **Demo tools** dưới mỗi đơn đóng vai ví của khách và mạng lưới.
+Giao diện viết bằng tiếng Anh như hình W0 đến W9 trong báo cáo. Trang **Simulator** (`/merchant/simulator`, chỉ chủ shop thấy) đóng vai ví của khách và mạng lưới. Mở trang của khách ở một thẻ và Simulator ở thẻ khác: hai phiên đăng nhập không ảnh hưởng nhau.
 
 | Tình huống | Cách làm | Kết quả |
 |---|---|---|
@@ -32,7 +32,17 @@ Giao diện viết bằng tiếng Anh như hình W0 đến W9 trong báo cáo. K
 
 ### Dùng MetaMask
 
-Bấm **Pay with MetaMask**, trang tự thêm mạng demo và cho nạp 5 ETH thử. Mỗi lần máy chủ khởi động lại, chuỗi được tạo mới: nếu MetaMask báo sai nonce, vào Settings, Advanced, Clear activity tab data.
+Bấm **Pay with MetaMask**, trang tự thêm mạng Hardhat Local và cho nạp 5 ETH của mạng này. Mỗi lần máy chủ khởi động lại, chuỗi được tạo mới: nếu MetaMask báo sai nonce, vào Settings, Advanced, Clear activity tab data.
+
+## Email
+
+Thư gửi từ Gmail của shop qua Google Apps Script, vì Render gói miễn phí chặn cổng SMTP. Gmail thường gửi được tới 100 người nhận mỗi ngày.
+
+1. Đăng nhập Gmail của shop, mở `script.google.com`, tạo New project, dán toàn bộ `docs/gmail.gs`.
+2. Deploy, New deployment, chọn Web app, Execute as: Me, Who has access: Anyone. Cấp quyền gửi thư.
+3. Điền địa chỉ `https://script.google.com/macros/s/…/exec` vào biến `MAIL_URL` trên Render. Ai có địa chỉ này đều gửi thư được bằng Gmail đó, nên không đưa vào mã nguồn.
+
+Có `MAIL_URL` thì đăng ký phải nhập mã 6 số gửi qua email, có "Forgot password?", và các thư về đơn được gửi thật, lỗi thì thử lại tối đa 5 lần. Chưa có thì đăng ký không cần mã và thư chỉ hiện ở trang Emails.
 
 ## Bot Telegram
 
@@ -55,8 +65,9 @@ Cài đặt: tạo bot bằng `@BotFather`, điền `TELEGRAM_BOT_TOKEN` trên R
 | `server/orders.js` | Quy tắc đơn hàng, đối soát, hoàn tiền, năm ô tiền |
 | `server/db.js` | 10 bảng SQLite theo chương 7 của báo cáo |
 | `server/rate.js`, `server/telegram.js` | Tỷ giá ETH từ các nguồn công khai, bot báo tin |
+| `server/mailer.js`, `server/emails.js`, `docs/gmail.gs` | Hàng đợi gửi email, nội dung thư, script chạy trên Gmail của shop |
 | `server/support.js` | Nội dung và luồng của bot hỗ trợ khách |
-| `server/app.js` | API, công cụ demo, cổng RPC cho MetaMask |
+| `server/app.js` | API, trang Simulator, cổng RPC cho MetaMask |
 | `client/` | Giao diện React, màn hình W0 đến W9 |
 
 ## Biến môi trường
@@ -71,10 +82,11 @@ Cài đặt: tạo bot bằng `@BotFather`, điền `TELEGRAM_BOT_TOKEN` trên R
 | `TELEGRAM_BOT_TOKEN` | trống | Token của bot báo tin cho chủ shop |
 | `TELEGRAM_CHAT_ID` | trống | Nơi bot gửi tin. Nhắn bot một câu khi chưa có biến này, bot trả lời số cần điền |
 | `MASTER_MNEMONIC` | sinh ngẫu nhiên | Mnemonic của ví ký. Không dùng ví thật |
-| `MERCHANT_EMAIL`, `MERCHANT_PASSWORD` | tài khoản demo | Đổi nếu không muốn ai cũng vào được trang người bán |
+| `MERCHANT_EMAIL`, `MERCHANT_PASSWORD` | `owner@moclam.local`, sinh ngẫu nhiên | Đăng nhập trang chủ shop |
+| `BUYER_EMAIL`, `BUYER_PASSWORD` | trống | Tạo sẵn một tài khoản khách mỗi lần khởi động |
+| `MAIL_URL` | trống | Địa chỉ Apps Script gửi email |
 
-## Giới hạn của bản demo
+## Giới hạn
 
 - Dữ liệu và chuỗi nằm trong bộ nhớ, mất khi máy chủ khởi động lại. Gói miễn phí của Render ngủ sau 15 phút không có ai truy cập.
-- Email không gửi ra ngoài mà hiện ở trang Emails (`/inbox`).
-- Ví ký của người bán chạy cùng máy chủ để tiện trình diễn. Khi triển khai thật, nó phải nằm ở thiết bị riêng.
+- Ví ký của người bán chạy cùng máy chủ để tiện trình diễn. Khi nhận tiền thật, nó phải nằm ở thiết bị riêng.

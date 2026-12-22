@@ -6,12 +6,13 @@ import { telegramName } from './format.js'
 import { MotionButton } from './ui.jsx'
 import { Cart, Checkout, Help, Login, Shop } from './pages/Shop.jsx'
 import { Inbox, Orders, OrderPage, Pay } from './pages/Buyer.jsx'
+import { Simulator } from './pages/Simulator.jsx'
 import { CaseDetail, Cases, Dashboard, MerchantLogin, Transactions } from './pages/Merchant.jsx'
 
 const Brand = ({ merchant }) => (
   <Link to={merchant ? '/merchant' : '/'} className="brand">
     <img src="/favicon.svg" alt="" width="40" height="40" />
-    <span><b>MỘC LAM</b><small>{merchant ? 'MERCHANT CONSOLE' : 'CRAFT · DEMO STORE'}</small></span>
+    <span><b>MỘC LAM</b><small>{merchant ? 'MERCHANT CONSOLE' : 'VIETNAMESE CRAFT'}</small></span>
   </Link>
 )
 
@@ -43,6 +44,7 @@ function Header({ merchant }) {
             <NavLink to="/merchant" end>Dashboard</NavLink>
             <NavLink to="/merchant/transactions">Transactions</NavLink>
             <NavLink to="/merchant/cases">Exception cases</NavLink>
+            <NavLink to="/merchant/simulator">Simulator</NavLink>
           </> : <>
             <NavLink to="/" end>Shop</NavLink>
             <NavLink to="/orders">My orders</NavLink>
@@ -72,12 +74,12 @@ function Footer({ merchant }) {
   return (
     <footer className="foot">
       <div className="foot-in">
-        <div><Brand merchant={merchant} /><p>Vietnamese handicrafts with ETH checkout. Coursework demo – not a real shop.</p></div>
-        <div><h2>Pages</h2><Link to="/">Shop</Link><Link to="/orders">My orders</Link><Link to="/inbox">Emails (demo inbox)</Link><Link to="/merchant">Merchant console</Link></div>
+        <div><Brand merchant={merchant} /><p>Vietnamese handicrafts with ETH checkout.</p></div>
+        <div><h2>Pages</h2><Link to="/">Shop</Link><Link to="/orders">My orders</Link><Link to="/inbox">Emails</Link><Link to="/help">Help</Link></div>
         <div><h2>Official support</h2><p>{config.telegramUrl ? <>Telegram support: <a href={config.telegramUrl} target="_blank" rel="noreferrer">{telegramName(config.telegramUrl)}</a></> : 'Telegram contact listed on this site only.'}</p><p><strong>Staff never ask for seed phrase, private key or OTP.</strong></p></div>
-        <div><h2>Network</h2><p>Ethereum<br />(demo: Hardhat Local, chainId {config.chainId})</p><p>ETH here has no real value. Data resets when the server restarts.</p><MotionButton /></div>
+        <div><h2>Network</h2><p>Hardhat Local, chain ID {config.chainId}</p><p>Payments run on this network only. Do not send ETH from Ethereum mainnet.</p><MotionButton /></div>
       </div>
-      <p className="legal">Crypto Payment Gateway with a Dynamic HD Wallet · Group 2, Topic 1 · Mộc Lam Craft is a demo store for a university project</p>
+      <p className="legal">© 2026 Mộc Lam Craft · Crypto Payment Gateway with a Dynamic HD Wallet · Group 2, Topic 1</p>
     </footer>
   )
 }
@@ -109,6 +111,7 @@ export default function App() {
       <Route path="/merchant/transactions" element={merchant(<Transactions />)} />
       <Route path="/merchant/cases" element={merchant(<Cases />)} />
       <Route path="/merchant/cases/:id" element={merchant(<CaseDetail />)} />
+      <Route path="/merchant/simulator" element={merchant(<Simulator />)} />
       <Route path="*" element={<NotFound />} />
     </Routes>
     {!login && <Footer merchant={staff} />}

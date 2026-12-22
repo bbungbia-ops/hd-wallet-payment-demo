@@ -15,7 +15,7 @@ const now = () => Math.floor(Date.now() / 1000)
 export const SOURCES = ['METAMASK_SELF_CUSTODY', 'EXCHANGE', 'OTHER']
 const OPEN_REFUND = ['AWAITING_REFUND_ADDRESS', 'AWAITING_BUYER_CONFIRMATION', 'AWAITING_MERCHANT_VERIFICATION', 'REFUND_IN_PROGRESS']
 
-export function createOrderService({ db, addresses, provider, rates, merchantAlerts, config }) {
+export function createOrderService({ db, addresses, provider, rates, merchantAlerts, onEmail = () => {}, config }) {
   const getOrder = (id) => db.get('SELECT * FROM orders WHERE order_id = ?', id)
   const getCase = (id) => db.get('SELECT * FROM refund_cases WHERE case_id = ?', id)
   const casesOf = (orderId) => db.all('SELECT * FROM refund_cases WHERE order_id = ? ORDER BY case_id', orderId)
@@ -26,12 +26,13 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
   const setStatus = (orderId, status) =>
     db.run('UPDATE orders SET status = ?, completed_at = ? WHERE order_id = ?', status, status === 'COMPLETED' ? now() : null, orderId)
 
-  // Máy chủ demo không gửi email thật: thư được ghi vào hộp thư mô phỏng trên trang của khách.
+  // Ghi thư vào hàng đợi trong cùng giao dịch CSDL; mailer.js gửi sau.
   function notify(orderId, caseId, type) {
     db.run(
-      "INSERT INTO email_notifications (order_id, case_id, email_type, status, attempt_count, created_at, sent_at) VALUES (?, ?, ?, 'SENT', 1, ?, ?)",
-      orderId, caseId, type, now(), now(),
+      'INSERT INTO email_notifications (order_id, case_id, email_type, created_at) VALUES (?, ?, ?, ?)',
+      orderId, caseId, type, now(),
     )
+    onEmail()
   }
 
   // MetaMask/ví tự quản lý: đề xuất địa chỉ from để khách xác nhận.

@@ -16,12 +16,12 @@ export const COMMANDS = {
 // Mỗi chủ đề là một câu lệnh và một nút trong menu.
 const TOPICS = {
   pay: {
-    en: ['💳 How to pay', ({ minutes }) => `<b>How to pay</b>\n1. Open your order and copy the exact ETH amount and the address, or scan the QR code.\n2. Send it in <b>one</b> transaction on the network shown on the page.\n3. It must reach a block within <b>${minutes} minutes</b>.\n\nEach order has its own address. Never reuse an old one.`],
-    vi: ['💳 Cách thanh toán', ({ minutes }) => `<b>Cách thanh toán</b>\n1. Mở đơn, chép đúng số ETH và địa chỉ, hoặc quét mã QR.\n2. Gửi trong <b>một</b> giao dịch, đúng mạng ghi trên trang.\n3. Giao dịch phải vào block trong <b>${minutes} phút</b>.\n\nMỗi đơn có một địa chỉ riêng. Đừng dùng lại địa chỉ cũ.`],
+    en: ['💳 How to pay', ({ minutes }) => `<b>How to pay</b>\n1. Open your order and copy the exact ETH amount and the address, or scan the QR code.\n2. Send it in <b>one</b> transaction on the network shown on the page, <b>Hardhat Local (chain ID 31337)</b>. ETH sent on Ethereum mainnet will not reach us.\n3. It must reach a block within <b>${minutes} minutes</b>.\n\nEach order has its own address. Never reuse an old one.`],
+    vi: ['💳 Cách thanh toán', ({ minutes }) => `<b>Cách thanh toán</b>\n1. Mở đơn, chép đúng số ETH và địa chỉ, hoặc quét mã QR.\n2. Gửi trong <b>một</b> giao dịch, đúng mạng ghi trên trang: <b>Hardhat Local (chain ID 31337)</b>. ETH gửi trên Ethereum mainnet sẽ không tới shop.\n3. Giao dịch phải vào block trong <b>${minutes} phút</b>.\n\nMỗi đơn có một địa chỉ riêng. Đừng dùng lại địa chỉ cũ.`],
   },
   confirming: {
-    en: ['⏳ Still confirming', ({ required }) => `<b>Why is it still confirming?</b>\nWe wait for <b>${required} blocks</b> so the payment cannot be reversed. That is about ${Math.round(required * 12 / 60)} minutes on Ethereum and about ${required} seconds on this demo.\n\nDo not send again. If you see no progress after that, check your order below.`],
-    vi: ['⏳ Chờ xác nhận lâu', ({ required }) => `<b>Sao chờ xác nhận lâu?</b>\nShop chờ đủ <b>${required} block</b> để giao dịch không bị đảo ngược. Trên Ethereum mất khoảng ${Math.round(required * 12 / 60)} phút, trên bản demo khoảng ${required} giây.\n\nĐừng gửi lại. Nếu quá thời gian đó mà số không tăng, hãy xem đơn của bạn ở nút dưới.`],
+    en: ['⏳ Still confirming', ({ required }) => `<b>Why is it still confirming?</b>\nWe wait for <b>${required} blocks</b> so the payment cannot be reversed. That is about ${Math.round(required * 12 / 60)} minutes on Ethereum and about ${required} seconds on our network.\n\nDo not send again. If you see no progress after that, check your order below.`],
+    vi: ['⏳ Chờ xác nhận lâu', ({ required }) => `<b>Sao chờ xác nhận lâu?</b>\nShop chờ đủ <b>${required} block</b> để giao dịch không bị đảo ngược. Trên Ethereum mất khoảng ${Math.round(required * 12 / 60)} phút, trên mạng của shop khoảng ${required} giây.\n\nĐừng gửi lại. Nếu quá thời gian đó mà số không tăng, hãy xem đơn của bạn ở nút dưới.`],
   },
   less: {
     en: ['➖ Paid too little', () => '<b>You paid too little</b>\nDo <b>not</b> send the missing part: top-ups are not accepted. The full amount you sent is refunded, minus the network fee.\n\nOpen your order on the site and confirm your refund address.'],
@@ -47,7 +47,7 @@ const TOPICS = {
 
 const TEXT = {
   en: {
-    welcome: '<b>Mộc Lam support</b>\nHello! Choose what you need help with. This is a demo shop, ETH here has no real value.',
+    welcome: '<b>Mộc Lam support</b>\nHello! Choose what you need help with.',
     menu: '« Menu', mine: '📦 Check my order', still: 'This did not help', person: '👤 Message a person', site: 'Open my order', ordersSite: 'Open my orders on the site', other: 'Tiếng Việt',
     human: '<b>Talk to a person</b>\nWhat is it about? I can answer most questions right away.',
     escalate: (human) => human ? `OK, please message our staff at ${human}. Give your order number and say what happened.\n\nNever share your seed phrase, private key, password or OTP.` : 'No staff account is available right now. Please try again later.',
@@ -77,7 +77,7 @@ const TEXT = {
     },
   },
   vi: {
-    welcome: '<b>Hỗ trợ Mộc Lam</b>\nXin chào! Bạn cần giúp về việc gì? Đây là shop demo, ETH ở đây không có giá trị thật.',
+    welcome: '<b>Hỗ trợ Mộc Lam</b>\nXin chào! Bạn cần giúp về việc gì?',
     menu: '« Menu', mine: '📦 Xem đơn của tôi', still: 'Vẫn chưa giải quyết được', person: '👤 Nhắn người thật', site: 'Mở đơn của tôi', ordersSite: 'Mở danh sách đơn trên web', other: 'English',
     human: '<b>Gặp người thật</b>\nBạn cần hỏi về việc gì? Phần lớn câu hỏi tôi trả lời được ngay.',
     escalate: (human) => human ? `Bạn nhắn nhân viên ở ${human} nhé. Nhớ ghi mã đơn và chuyện đã xảy ra.\n\nĐừng bao giờ gửi seed phrase, khóa riêng, mật khẩu hay OTP.` : 'Hiện chưa có nhân viên nhận tin. Bạn thử lại sau nhé.',

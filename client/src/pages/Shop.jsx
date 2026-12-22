@@ -165,7 +165,7 @@ export function Checkout() {
           </tbody>
         </table>
         <h2 className="label">Payment method</h2>
-        <p><strong>ETH on Ethereum</strong> <span className="muted">(demo: Hardhat Local, chainId {config.chainId})</span></p>
+        <p><strong>ETH on Ethereum</strong> <span className="muted">(Hardhat Local, chain ID {config.chainId})</span></p>
         <h2 className="label">What happens next</h2>
         <ol className="numbers">
           <li>We lock the USD to ETH rate and create a <b>new payment address only for this order</b>.</li>
@@ -197,26 +197,38 @@ export function Checkout() {
 
 const Field = ({ label, ...rest }) => <label className="field">{label}<input required {...rest} /></label>
 
+const MODES = {
+  login: ['Log in', '/login'],
+  register: ['Create account', '/register'],
+  confirm: ['Confirm email', '/register/confirm'],
+  forgot: ['Email me a code', '/password/forgot'],
+  reset: ['Save new password', '/password/reset'],
+}
+
 export function Login() {
   const { config, me, reloadMe } = useStore()
   const [mode, setMode] = useState('login')
-  const [form, setForm] = useState({ email: '', password: '', again: '' })
+  const [form, setForm] = useState({ email: '', password: '', again: '', code: '' })
   const { busy, error, setError, run } = useAction()
   const { state } = useLocation()
   const target = state?.from ?? '/orders'
-  const signup = mode === 'register'
   if (me.buyer) return <Navigate to={target} replace />
-  const send = (path, body) => run('login', async () => {
-    await api(path, body)
-    await reloadMe()
-  })
+  const open = (next) => { setMode(next); setError(''); setForm((f) => ({ ...f, code: '', ...(next === 'reset' && { password: '', again: '' }) })) }
+  const [label, path] = MODES[mode]
+  const newPassword = ['register', 'reset'].includes(mode)
   const submit = (e) => {
     e.preventDefault()
-    if (signup && form.password !== form.again) return setError('The two passwords do not match.')
-    send(signup ? '/register' : '/login', { email: form.email, password: form.password })
+    if (newPassword && form.password !== form.again) return setError('The two passwords do not match.')
+    const { email, password, code } = form
+    run('login', async () => {
+      const r = await api(path, { email, password, code })
+      if (r.codeSent) open(mode === 'forgot' ? 'reset' : 'confirm')
+      else await reloadMe()
+    })
   }
   const field = (name) => ({ value: form[name], onChange: (e) => setForm({ ...form, [name]: e.target.value }) })
-  const tab = (key, label) => <button type="button" aria-pressed={mode === key} onClick={() => { setMode(key); setError('') }}>{label}</button>
+  const tab = (key, text) => <button type="button" aria-pressed={mode === key} onClick={() => open(key)}>{text}</button>
+  const link = (key, text) => <button type="button" className="text" onClick={() => open(key)}>{text}</button>
   return (
     <main className="login">
       <section className="login-side">
@@ -224,21 +236,27 @@ export function Login() {
         <p className="eyebrow">Mộc Lam Craft · Account</p>
         <h1>Vietnamese heritage, made by hand.</h1>
         <p>Log in to place an order. Your email is the only channel we use to contact you if a payment needs review or a refund.</p>
-        <div className="note glass"><b>We never ask for your seed phrase, private key, password or OTP</b> – by email, Telegram or on this site.</div>
+        <div className="note glass"><b>Our staff never ask for your seed phrase, private key, password or any code</b> – by email, Telegram or phone.</div>
         <img src="/lotus.svg" alt="" width="76" />
       </section>
       <section className="login-form">
         <div className="card">
           <div className="switch">{tab('login', 'Log in')}{tab('register', 'Sign up')}</div>
-          {error ? <ErrorLine>{error}</ErrorLine> : state?.from && <Note tone="amber">Please log in to continue. Your cart is kept in this browser.</Note>}
-          <form onSubmit={submit}>
-            <Field label="Email" type="email" autoComplete="email" {...field('email')} />
-            <Field label="Password" type="password" minLength={8} autoComplete={signup ? 'new-password' : 'current-password'} {...field('password')} />
-            {signup && <Field label="Confirm password" type="password" minLength={8} autoComplete="new-password" {...field('again')} />}
-            {signup && <p className="hint">At least 8 characters. This is a demo, do not use a real password.</p>}
-            <button className="wide" disabled={busy}>{busy ? 'One moment…' : signup ? 'Create account' : 'Log in'}</button>
+          {error ? <ErrorLine>{error}</ErrorLine> : mode === 'login' && state?.from && <Note tone="amber">Please log in to continue. Your cart is kept in this browser.</Note>}
+          {mode === 'confirm' && <p>We sent a 6-digit code to <b>{form.email}</b>. Enter it to finish. Check the spam folder too.</p>}
+          {mode === 'forgot' && <p>Enter your account email. We will send you a code to set a new password.</p>}
+          {mode === 'reset' && <p>If <b>{form.email}</b> has an account, a 6-digit code is on its way. Check the spam folder too.</p>}
+          <form key={mode} onSubmit={submit}>
+            {['login', 'register', 'forgot'].includes(mode) && <Field label="Email" type="email" autoComplete="email" {...field('email')} />}
+            {['confirm', 'reset'].includes(mode) && <Field label="Verification code" inputMode="numeric" autoComplete="one-time-code" pattern="\s*\d{6}\s*" title="6 digits" autoFocus {...field('code')} />}
+            {(mode === 'login' || newPassword) && <Field label={mode === 'reset' ? 'New password' : 'Password'} type="password" minLength={8} autoComplete={newPassword ? 'new-password' : 'current-password'} {...field('password')} />}
+            {newPassword && <Field label="Confirm password" type="password" minLength={8} autoComplete="new-password" {...field('again')} />}
+            {newPassword && <p className="hint">At least 8 characters. Do not reuse a password from another site.</p>}
+            <button className="wide" disabled={busy}>{busy ? 'One moment…' : label}</button>
           </form>
-          {!signup && <button type="button" className="ghost wide" disabled={busy} onClick={() => send('/login', config.demoBuyer)}>Use demo account</button>}
+          {mode === 'login' && config.emailCodes && <p className="center">{link('forgot', 'Forgot password?')}</p>}
+          {mode === 'confirm' && <p className="center">{link('register', 'Change email or send a new code')}</p>}
+          {mode === 'reset' && <p className="center">{link('forgot', 'Send a new code')}</p>}
           <p className="center"><Link to="/">Back to shop</Link></p>
         </div>
       </section>
@@ -266,7 +284,7 @@ export function Help() {
               <div><p>Scan the code, or open the chat on this device.</p><a className="button" href={url} target="_blank" rel="noreferrer">Message {telegramName(config.telegramUrl)}</a>
                 <p className="hint">{me.buyer ? 'This link is yours only and works for one hour. Do not share it.' : <><Link to="/login" state={{ from: '/help' }}>Log in</Link> first if you want the bot to show your orders.</>}</p></div>
             </div>
-          : <Note>The demo has no Telegram support yet. The Merchant records the buyer’s choice in the console instead.</Note>}
+          : <Note>Telegram support is not available right now. Please try again later.</Note>}
         <Note tone="green"><b>We never ask for your seed phrase, private key, password or OTP.</b> Refund addresses are only accepted on this site, after you log in.</Note>
       </section>
       <section className="card">

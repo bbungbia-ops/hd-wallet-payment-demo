@@ -2,7 +2,6 @@ import { QRCodeSVG } from 'qrcode.react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, useAction, usePoll } from '../api.js'
-import { DemoTools } from '../DemoTools.jsx'
 import { BUYER_TURN, CASE_NAME, SOURCE, block, caseId, dayTime, ethFull, hms, mmss, usd, zone } from '../format.js'
 import { useCount } from '../motion.js'
 import { useStore } from '../store.jsx'
@@ -26,7 +25,7 @@ export function Pay() {
   const { config } = useStore()
   const { data: order, error, at, refresh } = usePoll(`/orders/${id}`)
   const left = useCountdown(order, at)
-  const { busy, error: payError, setError, run } = useAction()
+  const { busy, error: payError, run } = useAction()
   const [needsFunds, setNeedsFunds] = useState(null)
   const navigate = useNavigate()
   const again = useOrderAgain(order)
@@ -63,17 +62,18 @@ export function Pay() {
             <div>
               <h2 className="label">Send exactly</h2>
               <p className="amount"><span className="mono">{ethFull(order.amount_eth_wei)}</span> <b>ETH</b> <CopyButton value={ethFull(order.amount_eth_wei)} label="Copy ETH amount" /></p>
-              <p className="hint">= {usd(order.total_usd_cents)} at <b>1 ETH = {usd(order.exchange_rate_usd_cents)}</b> · rate source {order.rate_source === 'API' ? <Tag tone="green">API · {order.rate_provider}</Tag> : <Tag tone="amber">FALLBACK · demo</Tag>} · locked {hms(order.created_at)}</p>
+              <p className="hint">= {usd(order.total_usd_cents)} at <b>1 ETH = {usd(order.exchange_rate_usd_cents)}</b> · rate source {order.rate_source === 'API' ? <Tag tone="green">API · {order.rate_provider}</Tag> : <Tag tone="amber">FALLBACK</Tag>} · locked {hms(order.created_at)}</p>
               <h2 className="label">To this address (only for order #{order.order_id})</h2>
               <Address value={order.address} />
-              <p className="hint">Network: <b>Ethereum – Hardhat Local, chainId {config.chainId}</b> (demo). Send ETH only, on this network only. Derived from the HD wallet at <code>{order.path}</code>.</p>
+              <Note tone="amber">Network: <b>Hardhat Local, chain ID {config.chainId}</b>. Send ETH on this network only. ETH sent on Ethereum mainnet <b>will not reach us and cannot be recovered</b>.</Note>
+              <p className="hint">Derived from the HD wallet at <code>{order.path}</code>.</p>
               <div className="actions">
                 <button type="button" className="grow" disabled={!!busy} onClick={metamask}>{busy === 'mm' ? 'Waiting for MetaMask…' : payError ? 'Try MetaMask again' : 'Pay with MetaMask'}</button>
                 <Link className="button ghost grow" to={`/orders/${id}/status`}>I paid from another wallet</Link>
               </div>
               <p className="hint">MetaMask fills in the address and amount; you only confirm and sign. The second button only opens the status page – it does not mark the order as paid.</p>
               <ErrorLine>{payError}</ErrorLine>
-              {needsFunds && <button type="button" className="blue" disabled={!!busy} onClick={topUp}>{busy === 'fund' ? 'Sending…' : 'Get 5 test ETH in this wallet'}</button>}
+              {needsFunds && <button type="button" className="blue" disabled={!!busy} onClick={topUp}>{busy === 'fund' ? 'Sending…' : 'Get 5 ETH on Hardhat Local'}</button>}
             </div>
             <figure>
               <div className="qr"><QRCodeSVG value={uri} size={208} fgColor="#241812" title="Payment QR code" /></div>
@@ -82,7 +82,6 @@ export function Pay() {
           </div>}
         </section>
       {pending && <p className="strip" role="status"><i className="pulse" /><b>{error ? 'Connection lost, showing the last known state.' : 'Waiting for your payment on the blockchain.'}</b> <span>Checked <Ago at={at} /> · refreshes every 10 s. The order changes only when our server sees your transaction in a block.</span></p>}
-      <DemoTools order={order} onChange={() => { setError(''); refresh() }} onSent={sent} />
         </div>
         <aside className="card">
           <h2 className="label">Rate and address valid for</h2>
@@ -158,7 +157,7 @@ function Confirmations({ order, live, error }) {
   return <>
     <p className={`count ${tone}`}><strong>{shown} / {order.required}</strong> confirmations</p>
     <Bar value={n} total={order.required} tone={tone} label="Block confirmations" />
-    <p className="hint">{n < order.required ? `${order.required - n} more ${order.required - n === 1 ? 'block' : 'blocks'} needed. About ${Math.round(order.required * 12 / 60)} minutes on Ethereum; about ${order.required} seconds on the Hardhat demo (1 block per second).` : 'The threshold is reached.'} The threshold comes from server settings (REQUIRED_CONFIRMATIONS = {order.required}).</p>
+    <p className="hint">{n < order.required ? `${order.required - n} more ${order.required - n === 1 ? 'block' : 'blocks'} needed. About ${Math.round(order.required * 12 / 60)} minutes on Ethereum; about ${order.required} seconds on Hardhat Local (1 block per second).` : 'The threshold is reached.'} The threshold comes from server settings (REQUIRED_CONFIRMATIONS = {order.required}).</p>
   </>
 }
 
@@ -191,7 +190,7 @@ function RefundForm({ order, kase, setOrder }) {
     e.preventDefault()
     run('send', async () => setOrder(await api(`/orders/${order.order_id}/cases/${kase.case_id}/address`, { address: proposed ? undefined : address.trim(), confirmed: agreed })))
   }
-  const agree = <label className="check"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /><span>I will receive the refund on <b>Ethereum – Hardhat Local ({config.chainId})</b>.</span></label>
+  const agree = <label className="check"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /><span>I will receive the refund on <b>Hardhat Local (chain ID {config.chainId})</b>.</span></label>
   return (
     <form onSubmit={submit}>
       <h2 className="label">Refund address · you paid from {SOURCE[order.payment_source_type][2]}</h2>
@@ -228,7 +227,7 @@ function CaseAction({ order, kase, setOrder }) {
       <li><b>Cancel</b> – full refund</li>
       <li><b>Change product</b> – full refund, then a new order</li>
     </ul>
-    {config.telegramUrl ? <HelpButton order={order} main /> : <Note>The demo has no Telegram channel yet, so the Merchant records your choice in the console.</Note>}
+    {config.telegramUrl ? <HelpButton order={order} main /> : <Note>Telegram support is not available right now. The Merchant will contact you by email.</Note>}
     <p className="hint">Our Telegram bot opens on this order and passes your choice to the Merchant, who records the decision.</p>
   </>
   if (kase.status === 'REFUNDED') return <>
@@ -252,7 +251,7 @@ function CaseAction({ order, kase, setOrder }) {
 }
 
 function CaseCard({ order, kase, live }) {
-  const { me } = useStore()
+  const { me, config } = useStore()
   const n = live.length ? Math.min(order.required, ...live.map((t) => t.confirmations)) : 0
   const safe = kase.case_type === 'BALANCE_MISMATCH' || (live.length > 0 && n >= order.required)
   const at = { AWAITING_CONTACT: 2, AWAITING_REFUND_ADDRESS: 3, AWAITING_BUYER_CONFIRMATION: 3, AWAITING_MERCHANT_VERIFICATION: 5, REFUND_IN_PROGRESS: 6, REFUNDED: 8 }[kase.status]
@@ -260,7 +259,7 @@ function CaseCard({ order, kase, live }) {
   const state = (i) => (at > i ? 'done' : at === i ? 'now' : 'todo')
   const steps = [
     ['done', `Case opened – ${CASE_NAME[kase.case_type]}`, `${dayTime(kase.created_at)} · amount due ${ethFull(kase.amount_wei)} ETH`],
-    ...(at || kase.status === 'LATE_ACCEPTED' ? [['done', `Email sent to ${me.buyer}`, 'Explains the case and the official Telegram channel']] : []),
+    ...(at || kase.status === 'LATE_ACCEPTED' ? [['done', config.emailCodes ? `Email to ${me.buyer}` : 'Message on your Emails page', 'Explains the case and the official Telegram channel']] : []),
     ...(late ? [[state(2), 'Tell us your choice on Telegram', 'Keep, cancel or change product']] : []),
   ]
   if (kase.status === 'LATE_ACCEPTED') steps.push(['done', 'Accepted by the Merchant', 'The order continues, no refund'])
@@ -340,7 +339,6 @@ export function OrderPage() {
           </section>
         </div>
       )}
-      <DemoTools order={order} onChange={refresh} onSent={(hash) => { sessionStorage.setItem(sentKey(order), hash); refresh() }} />
     </main>
   )
 }
@@ -404,12 +402,13 @@ export function Orders() {
 }
 
 export function Inbox() {
+  const { me, config } = useStore()
   const { data, error, refresh } = usePoll('/emails')
   if (!data) return <main className="page"><Loading error={error} retry={refresh} /></main>
   return (
     <main className="page narrow">
       <div className="title"><h1>Emails</h1></div>
-      <Note>The demo server does not send real email. Every message the Shop would send you appears here.</Note>
+      <p>Messages about your orders.{config.emailCodes && <> We also send them to <b>{me.buyer}</b>; check the spam folder if you do not see them.</>}</p>
       {!data.length && <section className="card empty"><p>No emails yet. We only write when a payment is too low, too high or late.</p></section>}
       {data.map((m) => (
         <article key={m.notification_id} className="card">
