@@ -1,0 +1,67 @@
+import { JsonRpcProvider, Wallet, toQuantity } from 'ethers'
+import { api } from './api.js'
+
+const KEY = 'demo-wallet-key'
+export const rpcUrl = () => `${location.origin}/rpc`
+
+let provider
+export const getProvider = (chainId) =>
+  (provider ??= new JsonRpcProvider(rpcUrl(), chainId, { staticNetwork: true, cacheTimeout: -1, pollingInterval: 2000 }))
+
+// Ví thử của trình duyệt, đóng vai ví tự quản lý. Chỉ chứa ETH giả của mạng demo.
+export function demoWallet(chainId) {
+  let key = localStorage.getItem(KEY)
+  if (!/^0x[0-9a-f]{64}$/.test(key ?? '')) {
+    key = Wallet.createRandom().privateKey
+    localStorage.setItem(KEY, key)
+  }
+  return new Wallet(key, getProvider(chainId))
+}
+
+export async function fund(address, chainId) {
+  const { txHash } = await api('/demo/faucet', { address })
+  await getProvider(chainId).waitForTransaction(txHash, 1, 20_000)
+}
+
+// Trả bằng ví thử: tự nạp ETH thử nếu ví chưa đủ, rồi ký và gửi ngay trong trình duyệt.
+export async function payFromDemoWallet(to, wei, chainId) {
+  const wallet = demoWallet(chainId)
+  const reserve = 10n ** 16n
+  for (let i = 0; i < 20 && (await wallet.provider.getBalance(wallet.address)) < BigInt(wei) + reserve; i++) await fund(wallet.address, chainId)
+  return (await wallet.sendTransaction({ to, value: BigInt(wei) })).hash
+}
+
+const fail = (message, code) => { throw Object.assign(new Error(message), { code }) }
+
+// Các trạng thái lỗi (a) đến (d) của W4: chưa cài, sai mạng, từ chối ký, không đủ ETH.
+export async function payWithMetaMask(order, chainId) {
+  const { ethereum } = window
+  if (!ethereum) fail('Trình duyệt này chưa có MetaMask. Cài tiện ích MetaMask, hoặc trả từ ví ngoài bằng địa chỉ bên cạnh.', 'MISSING')
+  const wanted = toQuantity(chainId)
+  try {
+    const [from] = await ethereum.request({ method: 'eth_requestAccounts' })
+    if ((await ethereum.request({ method: 'eth_chainId' })) !== wanted) {
+      try {
+        await ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: wanted }] })
+      } catch (error) {
+        if (error.code === 4001) throw error
+        await ethereum.request({
+          method: 'wallet_addEthereumChain',
+          params: [{ chainId: wanted, chainName: 'Chàm Demo (Hardhat)', rpcUrls: [rpcUrl()], nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 } }],
+        })
+      }
+      if ((await ethereum.request({ method: 'eth_chainId' })) !== wanted) fail(`MetaMask đang ở mạng khác. Chuyển sang mạng demo (chainId ${chainId}) rồi thử lại.`)
+    }
+    // Đọc số dư từ chính máy chủ này để biết MetaMask có trỏ đúng mạng demo không.
+    const balance = await getProvider(chainId).getBalance(from)
+    if (balance <= BigInt(order.amount_eth_wei)) fail('Ví MetaMask chưa đủ ETH thử cho đơn này. Nạp ETH thử rồi thanh toán lại.', { needsFunds: from })
+    return await ethereum.request({
+      method: 'eth_sendTransaction',
+      params: [{ from, to: order.address, value: toQuantity(BigInt(order.amount_eth_wei)) }],
+    })
+  } catch (error) {
+    if (error.code === 4001) fail('Bạn đã từ chối trong MetaMask. Đơn vẫn chờ, bạn có thể thử lại.')
+    if (error.code === -32002) fail('MetaMask đang chờ bạn trả lời một yêu cầu trước đó. Mở MetaMask để xử lý.')
+    throw error
+  }
+}

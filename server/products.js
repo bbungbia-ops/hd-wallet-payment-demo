@@ -1,0 +1,18 @@
+export const PRODUCTS = [
+  { name: 'Bình gốm men lam Bát Tràng', cents: 12900, image: '/products/binh-gom.svg',
+    description: 'Vẽ tay hoa sen dưới men, nung một lần ở 1.280 độ. Làng gốm Bát Tràng, Hà Nội.' },
+  { name: 'Đèn lồng lụa Hội An', cents: 3400, image: '/products/den-long.svg',
+    description: 'Khung tre gấp gọn được, bọc lụa tơ tằm. Phố nghề Hội An, Quảng Nam.' },
+  { name: 'Túi thổ cẩm Sa Pa', cents: 5800, image: '/products/tui-tho-cam.svg',
+    description: 'Vải lanh nhuộm chàm, thêu tay hoa văn người Mông. Tả Phìn, Lào Cai.' },
+  { name: 'Khăn lụa Vạn Phúc', cents: 7600, image: '/products/khan-lua.svg',
+    description: 'Lụa tơ tằm dệt hoa văn chìm, khổ 90 x 90 cm. Làng lụa Vạn Phúc, Hà Đông.' },
+  { name: 'Giỏ mây Phú Vinh', cents: 4200, image: '/products/gio-may.svg',
+    description: 'Mây chẻ sợi đan mắt cáo, quai bọc da. Làng Phú Vinh, Chương Mỹ.' },
+  { name: 'Hộp sơn mài Hạ Thái', cents: 9500, image: '/products/hop-son-mai.svg',
+    description: 'Mười hai lớp sơn ta, khảm vỏ trứng, mài tay. Làng Hạ Thái, Thường Tín.' },
+  { name: 'Nón lá làng Chuông', cents: 1800, image: '/products/non-la.svg',
+    description: 'Mười sáu vòng tre, hai lớp lá cọ, khâu cước. Làng Chuông, Thanh Oai.' },
+  { name: 'Tranh Đông Hồ gà đại cát', cents: 2600, image: '/products/tranh-dong-ho.svg',
+    description: 'In ván gỗ trên giấy điệp, màu lấy từ lá chàm và sỏi son. Đông Hồ, Bắc Ninh.' },
+]

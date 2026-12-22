@@ -1,0 +1,13 @@
+# Render Blueprint: một web service miễn phí chạy cả giao diện, API, watcher và mạng Hardhat.
+services:
+  - type: web
+    name: hd-wallet-payment-demo
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node server/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: REQUIRED_CONFIRMATIONS
+        value: "40"

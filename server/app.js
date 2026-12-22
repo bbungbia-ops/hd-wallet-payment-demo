@@ -1,0 +1,239 @@
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import express from 'express'
+import { parseEther } from 'ethers'
+import { createAuth } from './auth.js'
+import { renderEmail } from './emails.js'
+import { ApiError } from './orders.js'
+
+const DIST = fileURLToPath(new URL('../client/dist', import.meta.url))
+
+// Chỉ mở các lệnh RPC mà ví cần. Các lệnh evm_*, hardhat_* và eth_sendTransaction không bao giờ ra ngoài.
+const RPC_METHODS = new Set([
+  'eth_blockNumber', 'eth_call', 'eth_chainId', 'eth_estimateGas', 'eth_feeHistory', 'eth_gasPrice', 'eth_getBalance',
+  'eth_getBlockByHash', 'eth_getBlockByNumber', 'eth_getCode', 'eth_getStorageAt', 'eth_getTransactionByHash',
+  'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_maxPriorityFeePerGas', 'eth_sendRawTransaction',
+  'eth_syncing', 'net_version', 'web3_clientVersion',
+])
+
+function rateLimit(max, windowMs = 60_000) {
+  const hits = new Map()
+  setInterval(() => hits.clear(), windowMs).unref()
+  return (req, res, next) => {
+    const n = (hits.get(req.ip) ?? 0) + 1
+    hits.set(req.ip, n)
+    if (n > max) throw new ApiError(429, 'Bạn thao tác quá nhanh. Chờ một phút rồi thử lại.')
+    next()
+  }
+}
+
+export function createApp({ db, chain, signer, addresses, orders, watcher, rates, config }) {
+  const app = express()
+  app.disable('x-powered-by')
+  app.set('trust proxy', 1)
+  app.use((req, res, next) => {
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' })
+    next()
+  })
+  app.use(express.json({ limit: '200kb' }))
+
+  const auth = createAuth({ db, config })
+  const buyer = auth.require('buyer')
+  const merchant = auth.require('merchant')
+  const api = express.Router()
+  api.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
+
+  const id = (value) => {
+    const n = Number(value)
+    if (!Number.isSafeInteger(n) || n < 1) throw new ApiError(404, 'Không tìm thấy.')
+    return n
+  }
+  const ownOrder = (req) => {
+    const order = orders.getOrder(id(req.params.id))
+    if (!order || order.customer_id !== req.customerId) throw new ApiError(404, 'Không tìm thấy đơn này trong tài khoản của bạn.')
+    return order
+  }
+  const withReorgs = (view) => ({
+    ...view,
+    required: config.requiredConfirmations,
+    server_time: Math.floor(Date.now() / 1000),
+    transactions: view.transactions.map((tx) => ({ ...tx, reorgs: watcher.reorgCount(tx.tx_hash) })),
+  })
+
+  // Chung
+  api.get('/health', (req, res) => res.json({ ok: true }))
+  api.get('/config', async (req, res) => {
+    const rate = await rates.get()
+    res.json({
+      chainId: config.chainId, required: config.requiredConfirmations, windowSec: config.paymentWindowSec,
+      watcherSec: config.watcherIntervalMs / 1000, telegramUrl: config.telegramUrl, rate: { cents: rate.cents, source: rate.source },
+      demoBuyer: { email: config.buyerEmail, password: config.buyerPassword },
+      demoMerchant: process.env.MERCHANT_PASSWORD ? null : { email: config.merchantEmail, password: config.merchantPassword },
+    })
+  })
+  api.get('/products', (req, res) => res.json(db.all('SELECT * FROM products ORDER BY product_id')))
+  api.get('/me', auth.me)
+  const authLimit = rateLimit(20)
+  api.post('/register', authLimit, auth.register)
+  api.post('/login', authLimit, auth.login('buyer'))
+  api.post('/logout', auth.logout('buyer'))
+  api.post('/merchant/login', authLimit, auth.login('merchant'))
+  api.post('/merchant/logout', auth.logout('merchant'))
+
+  // Khách hàng: chỉ thấy đơn của chính mình
+  api.get('/orders', buyer, (req, res) => {
+    const list = db.all('SELECT * FROM orders WHERE customer_id = ? ORDER BY order_id DESC', req.customerId)
+    res.json(list.map((o) => ({ ...o, cases: orders.casesOf(o.order_id) })))
+  })
+  api.post('/orders', buyer, rateLimit(20), async (req, res) => {
+    const orderId = await orders.createOrder(req.customerId, req.body?.items, req.body?.sourceType)
+    res.status(201).json({ orderId })
+  })
+  api.get('/orders/:id', buyer, (req, res) => res.json(withReorgs(orders.view(ownOrder(req)))))
+  api.post('/orders/:id/cases/:caseId/address', buyer, (req, res) => {
+    const order = ownOrder(req)
+    orders.submitRefundAddress(order, id(req.params.caseId), req.body?.address, req.body?.confirmed)
+    res.json(withReorgs(orders.view(order)))
+  })
+  api.get('/emails', buyer, (req, res) => {
+    const rows = db.all('SELECT n.* FROM email_notifications n JOIN orders o USING (order_id) WHERE o.customer_id = ? ORDER BY notification_id DESC LIMIT 100', req.customerId)
+    res.json(rows.map((n) => ({
+      ...n, ...renderEmail(n.email_type, orders.getOrder(n.order_id), n.case_id && orders.getCase(n.case_id)),
+    })))
+  })
+
+  // Merchant
+  api.get('/merchant/dashboard', merchant, (req, res) => res.json(orders.dashboard()))
+  api.get('/merchant/transactions', merchant, (req, res) =>
+    res.json(db.all('SELECT t.*, o.status AS order_status, o.expires_at, a.address FROM transactions t JOIN orders o USING (order_id) JOIN payment_addresses a USING (order_id) ORDER BY tx_id DESC LIMIT 200')))
+  api.get('/merchant/cases', merchant, (req, res) => {
+    const rows = db.all('SELECT c.*, o.status AS order_status, u.email FROM refund_cases c JOIN orders o USING (order_id) JOIN customers u USING (customer_id) ORDER BY case_id DESC LIMIT 200')
+    res.json(rows.map((c) => ({
+      ...c, unlocked: c.case_type === 'BALANCE_MISMATCH' || orders.liveTxs(c.order_id).every((tx) => tx.chain_status === 'CONFIRMED'),
+    })))
+  })
+  const caseView = async (caseId) => {
+    const kase = orders.getCase(caseId)
+    if (!kase) throw new ApiError(404, 'Không tìm thấy khoản này.')
+    const emails = db.all('SELECT * FROM email_notifications WHERE case_id = ? ORDER BY notification_id', caseId)
+    return {
+      case: kase, emails,
+      fundsSafe: await orders.originalFundsSafe(kase),
+      estimatedFeeWei: (21_000n * (await orders.refundGasPrice())).toString(),
+      order: withReorgs(orders.view(orders.getOrder(kase.order_id), { merchant: true })),
+    }
+  }
+  api.get('/merchant/cases/:id', merchant, async (req, res) => res.json(await caseView(id(req.params.id))))
+  const caseAction = (name, action) =>
+    api.post(`/merchant/cases/:id/${name}`, merchant, async (req, res) => {
+      const caseId = id(req.params.id)
+      await action(caseId, req)
+      res.json(await caseView(caseId))
+    })
+  caseAction('late-choice', (caseId, req) => orders.recordLateChoice(caseId, req.body ?? {}))
+  caseAction('verify', (caseId, req) => orders.verifyAddress(caseId, req.merchantId, req.body?.approve))
+  caseAction('refund', (caseId, req) => orders.recordRefund(caseId, req.body?.txHash))
+  caseAction('remind', (caseId) => orders.remind(caseId))
+
+  // Công cụ demo: ví giả lập và điều khiển mạng thử. Không thuộc hệ thống thật.
+  const demo = express.Router()
+  demo.use(rateLimit(60))
+  const parseTo = (value) => {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(value ?? '')) throw new ApiError(400, 'Địa chỉ không hợp lệ.')
+    return value.toLowerCase()
+  }
+  demo.get('/chain', async (req, res) => {
+    const block = await chain.provider.getBlock('latest')
+    res.json({ height: block.number, hash: block.hash, timestamp: block.timestamp })
+  })
+  demo.post('/faucet', async (req, res) => {
+    res.json({ txHash: await chain.sendFromFunder({ to: parseTo(req.body?.address), value: parseEther('5') }) })
+  })
+  demo.post('/exchange-withdraw', buyer, async (req, res) => {
+    const to = parseTo(req.body?.to)
+    const amount = String(req.body?.amountWei ?? '')
+    if (!/^[1-9]\d{0,21}$/.test(amount) || BigInt(amount) > parseEther('1000')) throw new ApiError(400, 'Số tiền không hợp lệ.')
+    const send = req.body?.viaContract ? chain.sendViaContract(to, BigInt(amount)) : chain.sendFromFunder({ to, value: BigInt(amount) })
+    res.json({ txHash: await send })
+  })
+  demo.post('/orders/:id/expire', buyer, (req, res) => {
+    const order = ownOrder(req)
+    if (order.status !== 'PENDING_PAYMENT') throw new ApiError(409, 'Chỉ tua được đơn đang chờ thanh toán.')
+    const createdAt = Math.floor(Date.now() / 1000) - config.paymentWindowSec - 1
+    db.run('UPDATE orders SET created_at = ?, expires_at = ? WHERE order_id = ?', createdAt, createdAt + config.paymentWindowSec, order.order_id)
+    res.json({ ok: true })
+  })
+  demo.post('/orders/:id/reorg', buyer, async (req, res) => {
+    const order = ownOrder(req)
+    const tx = orders.liveTxs(order.order_id).filter((t) => t.chain_status === 'CONFIRMING').at(-1)
+    if (!tx) throw new ApiError(409, 'Cần một giao dịch chưa đủ xác nhận để giả lập reorg.')
+    const result = await chain.simulateReorg(tx.tx_hash, { dropTarget: req.body?.mode === 'drop' })
+    res.json(result)
+  })
+  // Ví ký hoàn tiền của Merchant. Backend chỉ giữ xpub; khóa riêng nằm trong đối tượng signer.
+  const sentRefunds = new Map()
+  demo.post('/signer/refund', merchant, async (req, res) => {
+    const kase = orders.getCase(id(req.body?.caseId))
+    if (kase?.status !== 'REFUND_IN_PROGRESS') throw new ApiError(409, 'Khoản này chưa được xác minh địa chỉ hoàn.')
+    if (!sentRefunds.has(kase.case_id)) {
+      const sending = (async () => {
+        const row = db.get('SELECT derivation_index FROM payment_addresses WHERE order_id = ?', kase.order_id)
+        const wallet = signer.walletAt(row.derivation_index, chain.provider)
+        const gasPrice = await orders.refundGasPrice()
+        const value = BigInt(kase.amount_wei) - 21_000n * gasPrice
+        if (value <= 0n) throw new ApiError(409, 'Số phải hoàn không lớn hơn phí gas.')
+        if ((await chain.provider.getCode(kase.refund_address)) !== '0x') throw new ApiError(409, 'Địa chỉ hoàn là hợp đồng, ví ký demo chỉ gửi tới ví thường.')
+        const nonce = await chain.provider.getTransactionCount(wallet.address, 'pending')
+        const raw = await wallet.signTransaction({
+          type: 0, chainId: config.chainId, nonce, to: kase.refund_address, value, gasLimit: 21_000n, gasPrice,
+        })
+        return chain.sendRaw(raw)
+      })()
+      sentRefunds.set(kase.case_id, sending)
+      sending.catch(() => sentRefunds.delete(kase.case_id))
+    }
+    res.json({ txHash: await sentRefunds.get(kase.case_id) })
+  })
+  api.use('/demo', demo)
+  api.use((req, res) => res.status(404).json({ error: 'Không có API này.' }))
+  app.use('/api', api)
+
+  // Cổng RPC công khai để MetaMask kết nối vào mạng demo.
+  const rpcLimit = rateLimit(1200)
+  app.use('/rpc', (req, res, next) => {
+    res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' })
+    if (req.method === 'OPTIONS') return res.sendStatus(204)
+    next()
+  })
+  app.post('/rpc', rpcLimit, async (req, res) => {
+    const handle = async (call) => {
+      const reply = { jsonrpc: '2.0', id: call?.id ?? null }
+      if (!RPC_METHODS.has(call?.method)) return { ...reply, error: { code: -32601, message: 'Method not available' } }
+      try {
+        const params = Array.isArray(call.params) ? call.params : []
+        const result = call.method === 'eth_sendRawTransaction' ? await chain.sendRaw(params[0]) : await chain.rpc(call.method, params)
+        return { ...reply, result }
+      } catch (error) {
+        return { ...reply, error: { code: Number.isInteger(error.code) ? error.code : -32000, message: error.message } }
+      }
+    }
+    if (!Array.isArray(req.body)) return res.json(await handle(req.body))
+    if (req.body.length > 50) throw new ApiError(400, 'Batch quá lớn.')
+    res.json(await Promise.all(req.body.map(handle)))
+  })
+
+  if (existsSync(DIST)) {
+    app.use('/assets', express.static(DIST + '/assets', { immutable: true, maxAge: '1y', fallthrough: false }))
+    app.use(express.static(DIST))
+    app.get('/{*path}', (req, res) => res.sendFile(DIST + '/index.html'))
+  }
+
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error)
+    const status = error.status ?? 500
+    if (status >= 500) console.error(error)
+    const message = error instanceof ApiError ? error.message : status < 500 ? 'Yêu cầu không hợp lệ.' : 'Máy chủ gặp lỗi. Hãy thử lại.'
+    res.status(status).json({ error: message })
+  })
+  return app
+}
