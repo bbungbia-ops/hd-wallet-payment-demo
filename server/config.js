@@ -15,8 +15,8 @@ export const config = {
   fallbackRateCents: int('FALLBACK_RATE_USD_CENTS', 350_000),
   rateCacheMs: int('RATE_CACHE_MS', 60_000),
   telegramUrl: process.env.TELEGRAM_URL || '',
-  merchantEmail: process.env.MERCHANT_EMAIL || 'merchant@demo.vn',
+  merchantEmail: process.env.MERCHANT_EMAIL || 'merchant@demo.test',
   merchantPassword: process.env.MERCHANT_PASSWORD || 'demo1234',
-  buyerEmail: 'khach@demo.vn',
+  buyerEmail: 'buyer@demo.test',
   buyerPassword: 'demo1234',
 }

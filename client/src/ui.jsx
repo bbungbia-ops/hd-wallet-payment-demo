@@ -1,44 +1,30 @@
 import { useEffect, useState } from 'react'
-import { short } from './format.js'
+import { CASE_STATUS, ORDER_STATUS, hms, short } from './format.js'
 
-const ROWS = 9
-const PERIOD = 10
-
-// Hoa văn quả trám của thổ cẩm: màu mỗi mũi dệt tính theo khoảng cách tới tâm hình.
-function thread(col, row) {
-  const d = Math.abs((col % PERIOD) - 4.5) + Math.abs(row - 4)
-  if (row === 0 || row === ROWS - 1) return col % 2 ? 'var(--turmeric)' : 'var(--indigo)'
-  if (d < 1) return 'var(--turmeric)'
-  if (d < 2) return 'var(--indigo)'
-  if (d < 4) return 'var(--magenta)'
-  if (d < 5) return 'var(--turmeric)'
-  if (d < 6) return 'var(--leaf)'
-  return 'var(--indigo)'
+export function useNow(ms = 1000) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), ms)
+    return () => clearInterval(t)
+  }, [ms])
+  return now
 }
 
-// Mỗi block xác nhận dệt thêm một hàng sợi. Đủ ngưỡng thì tấm vải xong; reorg thì vải bị gỡ ra.
-export function Weave({ done, total, label }) {
-  const cells = []
-  for (let c = 0; c < Math.min(done, total); c++) {
-    for (let r = 0; r < ROWS; r++) cells.push(<rect key={`${c}.${r}`} x={c + 0.04} y={r + 0.04} width="0.92" height="0.92" fill={thread(c, r)} />)
-  }
-  const aria = label
-    ? { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': Math.min(done, total), 'aria-label': label }
-    : { 'aria-hidden': true }
+// raw: người bán xem mã gốc trong CSDL.
+export const Badge = ({ code, raw }) => <span className={`badge s-${code}`}>{raw ? code : ORDER_STATUS[code]}</span>
+export const CaseBadge = ({ code, raw }) => <span className={raw ? `badge c-${code}` : 'badge line'}>{raw ? code : CASE_STATUS[code]}</span>
+export const Tag = ({ tone, children }) => <span className={`badge ${tone}`}>{children}</span>
+
+// Mỗi vạch là một block xác nhận.
+export function Bar({ value, total, tone = 'blue', label }) {
+  const n = Math.min(value, total)
   return (
-    <svg className="weave" viewBox={`0 0 ${total} ${ROWS}`} preserveAspectRatio="none" {...aria}>
-      {Array.from({ length: ROWS }, (_, r) => <line key={r} x1="0" x2={total} y1={r + 0.5} y2={r + 0.5} className="warp" />)}
-      {cells}
-    </svg>
+    <div className={`meter ${tone}`} role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={n} aria-label={label}
+      style={{ '--part': n / total, '--steps': total }}><i /></div>
   )
 }
 
-export const Badge = ({ map, code }) => {
-  const [label, tone] = map[code] ?? [code, 'off']
-  return <span className={`badge ${tone}`}>{label}</span>
-}
-
-export function Copy({ value, children, label = 'Sao chép' }) {
+export function CopyButton({ value, label = 'Copy' }) {
   const [done, setDone] = useState(false)
   useEffect(() => {
     if (!done) return
@@ -46,32 +32,46 @@ export function Copy({ value, children, label = 'Sao chép' }) {
     return () => clearTimeout(t)
   }, [done])
   return (
-    <span className="copy">
-      <code title={value}>{children ?? value}</code>
-      <button type="button" className="mini" aria-label={`${label} ${value}`}
-        onClick={() => navigator.clipboard.writeText(value).then(() => setDone(true), () => {})}>
-        {done ? 'Đã chép' : 'Chép'}
-      </button>
-    </span>
+    <button type="button" className="copy" aria-label={`${label} ${value}`} onClick={() => navigator.clipboard.writeText(value).then(() => setDone(true), () => {})}>
+      {done ? 'Copied' : 'Copy'}
+    </button>
   )
 }
-export const Hash = ({ value }) => <Copy value={value}>{short(value)}</Copy>
-export const Note = ({ tone = 'info', children, ...rest }) => <div className={`note ${tone}`} {...rest}>{children}</div>
-export const ErrorLine = ({ children }) => (children ? <p className="error" role="alert">{children}</p> : null)
+export const Address = ({ value }) => <div className="address"><code>{value}</code><CopyButton value={value} /></div>
+export const Hash = ({ value }) => <code title={value}>{short(value)}</code>
+export const Note = ({ tone = 'blue', children }) => <div className={`note ${tone}`}>{children}</div>
+export const ErrorLine = ({ children }) => (children ? <div className="note red" role="alert">{children}</div> : null)
 export const Row = ({ label, children }) => <div className="row"><dt>{label}</dt><dd>{children}</dd></div>
 
+// state: done, now, lock, off, todo
+export const Steps = ({ items, numbered }) => (
+  <ol className="steps">
+    {items.map(([state, title, detail], i) => (
+      <li key={i} className={state}>
+        <span className="dot" aria-hidden="true">{numbered ? i + 1 : state === 'done' ? '✓' : ''}</span>
+        <div><strong>{title}</strong>{detail && <small>{detail}</small>}</div>
+      </li>
+    ))}
+  </ol>
+)
+
 export function Loading({ error, retry }) {
-  if (!error) return <p className="loading" role="status">Đang tải…</p>
+  if (!error) return <p className="loading" role="status">Loading…</p>
   return (
-    <Note tone="bad">
+    <Note tone="red">
       <p>{error.message}</p>
-      {retry && <button type="button" onClick={retry}>Thử lại</button>}
+      {retry && <button type="button" className="ghost small" onClick={retry}>Try again</button>}
     </Note>
   )
 }
-export const Updated = ({ at, error, seconds }) => (
-  <p className="updated" role="status">
-    {error ? `Mất kết nối, đang giữ số liệu cũ. ` : ''}
-    {at ? `Cập nhật lúc ${new Date(at).toLocaleTimeString('vi-VN')}` : ''}{seconds ? `, tự hỏi lại mỗi ${seconds} giây.` : '.'}
-  </p>
+export function Ago({ at }) {
+  const now = useNow()
+  return <>{hms(at / 1000)} ({Math.max(0, Math.round((now - at) / 1000))} s ago)</>
+}
+export const Tabs = ({ tabs, value, onChange, tone = '' }) => (
+  <div className={`tabs ${tone}`} role="group" aria-label="Filter">
+    {tabs.map(([key, label, count]) => (
+      <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}>{label} ({count})</button>
+    ))}
+  </div>
 )

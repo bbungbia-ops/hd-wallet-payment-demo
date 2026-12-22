@@ -52,10 +52,10 @@ export function StoreProvider({ children }) {
 export function RequireBuyer({ children }) {
   const { me } = useStore()
   const { pathname } = useLocation()
-  return me.buyer ? children : <Navigate to="/dang-nhap" state={{ from: pathname }} replace />
+  return me.buyer ? children : <Navigate to="/login" state={{ from: pathname }} replace />
 }
 export function RequireMerchant({ children }) {
   const { me } = useStore()
   const { pathname } = useLocation()
-  return me.merchant ? children : <Navigate to="/merchant/dang-nhap" state={{ from: pathname }} replace />
+  return me.merchant ? children : <Navigate to="/merchant/login" state={{ from: pathname }} replace />
 }

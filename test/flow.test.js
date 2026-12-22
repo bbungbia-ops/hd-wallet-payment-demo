@@ -31,7 +31,7 @@ async function until(fn, label, ms = 15_000) {
   }
   assert.fail('Quá thời gian chờ: ' + label)
 }
-const newOrder = async (sourceType = 'METAMASK_SELF_CUSTODY', items = [{ productId: 1, quantity: 1 }]) => {
+const newOrder = async (sourceType = 'METAMASK_SELF_CUSTODY', items = [{ productId: 1, quantity: 1 }, { productId: 9, quantity: 1 }]) => {
   const { status, body } = await buyer('/orders', { items, sourceType })
   assert.equal(status, 201, JSON.stringify(body))
   return (await buyer('/orders/' + body.orderId)).body
@@ -76,8 +76,8 @@ before(async () => {
   base = `http://127.0.0.1:${app.server.address().port}`
   provider = new JsonRpcProvider(base + '/rpc', 31337, { staticNetwork: true, cacheTimeout: -1, pollingInterval: 50 })
   wallet = Wallet.createRandom().connect(provider)
-  assert.equal((await buyer('/login', { email: 'khach@demo.vn', password: 'demo1234' })).status, 200)
-  assert.equal((await merchant('/merchant/login', { email: 'merchant@demo.vn', password: 'demo1234' })).status, 200)
+  assert.equal((await buyer('/login', { email: 'buyer@demo.test', password: 'demo1234' })).status, 200)
+  assert.equal((await merchant('/merchant/login', { email: 'merchant@demo.test', password: 'demo1234' })).status, 200)
   for (let i = 0; i < 3; i++) await buyer('/demo/faucet', { address: wallet.address })
   await until(async () => (await provider.getBalance(wallet.address)) === parseEther('15'), 'nhận ETH thử')
 })
@@ -203,6 +203,23 @@ test('reorg: giao dịch sang block khác thì đếm lại, không áp lại h�
   await assertBalanced()
 })
 
+test('reorg của đơn này không làm mất tiền của đơn khác, kể cả ví vừa được cấp ETH', async () => {
+  const first = await newOrder()
+  const other = await newOrder()
+  const fresh = Wallet.createRandom().connect(provider)
+  await pay(first)
+  await reach(first, 'CONFIRMING')
+  await buyer('/demo/faucet', { address: fresh.address })
+  await until(async () => (await provider.getBalance(fresh.address)) > 0n, 'cấp ETH')
+  await fresh.sendTransaction({ to: other.address, value: BigInt(other.amount_eth_wei) })
+  await reach(other, 'CONFIRMING')
+  const r = await buyer(`/demo/orders/${first.order_id}/reorg`, { mode: 'reinclude' })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  await reach(first, 'COMPLETED')
+  await reach(other, 'COMPLETED')
+  await assertBalanced()
+})
+
 test('reorg làm mất giao dịch: đơn chuyển đối soát, trả lại được', async () => {
   const order = await newOrder('EXCHANGE')
   await buyer('/demo/exchange-withdraw', { to: order.address, amountWei: order.amount_eth_wei })
@@ -228,9 +245,9 @@ test('100 đơn cùng lúc nhận 100 địa chỉ khác nhau', async () => {
 test('phân quyền và RPC công khai', async () => {
   const stranger = client()
   assert.equal((await stranger('/merchant/dashboard')).status, 401)
-  assert.equal((await stranger('/orders/1')).status, 401)
+  assert.equal((await stranger('/orders/1001')).status, 401)
   await stranger('/register', { email: 'nguoila@demo.vn', password: 'matkhau123' })
-  assert.equal((await stranger('/orders/1')).status, 404)
+  assert.equal((await stranger('/orders/1001')).status, 404)
   assert.equal((await stranger('/merchant/cases')).status, 401)
   for (const method of ['evm_mine', 'hardhat_setBalance', 'eth_sendTransaction', 'eth_accounts']) {
     const res = await fetch(base + '/rpc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 1, method, params: [] }) })

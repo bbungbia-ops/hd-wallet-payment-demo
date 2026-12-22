@@ -174,15 +174,15 @@ export function createOrderService({ db, addresses, provider, rates, config }) {
   }
 
   async function createOrder(customerId, items, sourceType) {
-    if (!SOURCES.includes(sourceType)) throw new ApiError(400, 'Chọn nguồn ví bạn sẽ dùng để trả tiền.')
-    if (!Array.isArray(items) || !items.length || items.length > 20) throw new ApiError(400, 'Giỏ hàng đang trống.')
+    if (!SOURCES.includes(sourceType)) throw new ApiError(400, 'Choose the wallet you will pay from.')
+    if (!Array.isArray(items) || !items.length || items.length > 20) throw new ApiError(400, 'Your cart is empty.')
     const lines = items.map(({ productId, quantity }) => {
       const product = Number.isInteger(productId) && db.get('SELECT * FROM products WHERE product_id = ?', productId)
-      if (!product) throw new ApiError(400, 'Có sản phẩm không còn bán. Hãy kiểm tra lại giỏ hàng.')
-      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) throw new ApiError(400, 'Số lượng phải từ 1 đến 99.')
+      if (!product) throw new ApiError(400, 'A product is no longer available. Check your cart.')
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) throw new ApiError(400, 'Quantity must be between 1 and 99.')
       return { product, quantity }
     })
-    if (new Set(lines.map((l) => l.product.product_id)).size !== lines.length) throw new ApiError(400, 'Giỏ hàng có sản phẩm bị lặp.')
+    if (new Set(lines.map((l) => l.product.product_id)).size !== lines.length) throw new ApiError(400, 'A product appears twice in the cart.')
 
     const rate = await rates.get()
     return db.tx(() => {
@@ -190,7 +190,7 @@ export function createOrderService({ db, addresses, provider, rates, config }) {
       const createdAt = now()
       const orderId = Number(
         db.run(
-          'INSERT INTO orders (customer_id, total_usd_cents, exchange_rate_usd_cents, rate_source, amount_eth_wei, payment_source_type, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO orders (order_id, customer_id, total_usd_cents, exchange_rate_usd_cents, rate_source, amount_eth_wei, payment_source_type, created_at, expires_at) VALUES ((SELECT COALESCE(MAX(order_id), 1000) + 1 FROM orders), ?, ?, ?, ?, ?, ?, ?, ?)',
           customerId, total, rate.cents, rate.source, centsToWei(total, rate.cents).toString(), sourceType, createdAt, createdAt + config.paymentWindowSec,
         ).lastInsertRowid,
       )
@@ -207,28 +207,28 @@ export function createOrderService({ db, addresses, provider, rates, config }) {
 
   function submitRefundAddress(order, caseId, input, confirmNetwork) {
     const kase = getCase(caseId)
-    if (!kase || kase.order_id !== order.order_id) throw new ApiError(404, 'Không tìm thấy khoản này.')
+    if (!kase || kase.order_id !== order.order_id) throw new ApiError(404, 'Case not found.')
     const manual = kase.case_type === 'BALANCE_MISMATCH' && kase.status === 'NEEDS_REVIEW'
     if (!manual && !['AWAITING_REFUND_ADDRESS', 'AWAITING_BUYER_CONFIRMATION'].includes(kase.status)) {
-      throw new ApiError(409, 'Khoản này không còn chờ địa chỉ hoàn.')
+      throw new ApiError(409, 'This case is no longer waiting for a refund address.')
     }
-    if (confirmNetwork !== true) throw new ApiError(400, 'Hãy xác nhận đây là địa chỉ của bạn trên mạng Ethereum.')
+    if (confirmNetwork !== true) throw new ApiError(400, 'Confirm that this is your own address on Ethereum.')
     const address = parseAddress(kase.status === 'AWAITING_BUYER_CONFIRMATION' && !input ? kase.refund_address : input)
     if (db.get('SELECT 1 FROM payment_addresses WHERE address = ?', address)) {
-      throw new ApiError(400, 'Đây là địa chỉ nhận tiền của Shop. Hãy điền ví của bạn.')
+      throw new ApiError(400, 'This is a Shop payment address. Enter your own wallet.')
     }
     db.run("UPDATE refund_cases SET refund_address = ?, refund_address_status = 'CONFIRMED_BY_BUYER', status = 'AWAITING_MERCHANT_VERIFICATION' WHERE case_id = ?",
       address, caseId)
   }
 
   function parseAddress(value) {
-    if (!/^0x[0-9a-fA-F]{40}$/.test(value ?? '')) throw new ApiError(400, 'Địa chỉ Ethereum gồm 0x và 40 ký tự 0-9, a-f.')
+    if (!/^0x[0-9a-fA-F]{40}$/.test(value ?? '')) throw new ApiError(400, 'An Ethereum address is 0x followed by 40 characters (0-9, a-f).')
     try {
       const address = getAddress(value)
       if (BigInt(address) === 0n) throw new Error()
       return address
     } catch {
-      throw new ApiError(400, 'Địa chỉ sai checksum EIP-55. Hãy sao chép lại từ ví, đừng gõ tay.')
+      throw new ApiError(400, 'The EIP-55 checksum is wrong. Copy the address from your wallet instead of typing it.')
     }
   }
 
@@ -236,12 +236,12 @@ export function createOrderService({ db, addresses, provider, rates, config }) {
   function recordLateChoice(caseId, { choice, accept, reason }) {
     return db.tx(() => {
       const kase = getCase(caseId)
-      if (!kase || kase.case_type !== 'LATE_PAYMENT') throw new ApiError(404, 'Không tìm thấy khoản trả muộn này.')
-      if (kase.status !== 'AWAITING_CONTACT') throw new ApiError(409, 'Khoản này đã có lựa chọn.')
-      if (!['KEEP_ORDER', 'CANCEL', 'CHANGE_PRODUCT'].includes(choice)) throw new ApiError(400, 'Chọn một trong ba hướng khách đã báo.')
-      if (choice === 'KEEP_ORDER' && typeof accept !== 'boolean') throw new ApiError(400, 'Cho biết Shop chấp nhận hay từ chối.')
+      if (!kase || kase.case_type !== 'LATE_PAYMENT') throw new ApiError(404, 'Late payment case not found.')
+      if (kase.status !== 'AWAITING_CONTACT') throw new ApiError(409, 'A choice is already recorded for this case.')
+      if (!['KEEP_ORDER', 'CANCEL', 'CHANGE_PRODUCT'].includes(choice)) throw new ApiError(400, 'Select one of the three choices the buyer gave.')
+      if (choice === 'KEEP_ORDER' && typeof accept !== 'boolean') throw new ApiError(400, 'State whether the Shop accepts or rejects.')
       const why = String(reason ?? '').trim().slice(0, 300)
-      if (!why) throw new ApiError(400, 'Ghi lý do để đối soát về sau.')
+      if (!why) throw new ApiError(400, 'Enter a reason for later review.')
 
       const order = getOrder(kase.order_id)
       const txs = db.all("SELECT * FROM transactions WHERE case_id = ? AND chain_status <> 'DROPPED'", caseId)
@@ -289,18 +289,18 @@ export function createOrderService({ db, addresses, provider, rates, config }) {
 
   async function verifyAddress(caseId, merchantId, approve) {
     const kase = getCase(caseId)
-    if (!kase) throw new ApiError(404, 'Không tìm thấy khoản này.')
-    if (kase.status !== 'AWAITING_MERCHANT_VERIFICATION') throw new ApiError(409, 'Khoản này không ở bước xác minh địa chỉ.')
+    if (!kase) throw new ApiError(404, 'Case not found.')
+    if (kase.status !== 'AWAITING_MERCHANT_VERIFICATION') throw new ApiError(409, 'This case is not at the address verification step.')
     if (approve !== true) {
       db.run("UPDATE refund_cases SET refund_address = NULL, refund_address_status = 'REJECTED', status = 'AWAITING_REFUND_ADDRESS' WHERE case_id = ?", caseId)
       return
     }
     if (!(await originalFundsSafe(kase))) {
-      throw new ApiError(409, `Giao dịch gốc chưa đủ ${config.requiredConfirmations} xác nhận nên chưa được hoàn.`)
+      throw new ApiError(409, `The original payment does not have ${config.requiredConfirmations} confirmations yet, so it cannot be refunded.`)
     }
     const fee = REFUND_GAS * (await refundGasPrice())
     db.tx(() => {
-      if (getCase(caseId).status !== 'AWAITING_MERCHANT_VERIFICATION') throw new ApiError(409, 'Khoản này vừa được xử lý.')
+      if (getCase(caseId).status !== 'AWAITING_MERCHANT_VERIFICATION') throw new ApiError(409, 'This case was just handled.')
       if (BigInt(kase.amount_wei) <= fee) {
         db.run("UPDATE refund_cases SET status = 'NEEDS_REVIEW' WHERE case_id = ?", caseId)
         notify(kase.order_id, caseId, 'REFUND_NOT_POSSIBLE')
@@ -314,26 +314,26 @@ export function createOrderService({ db, addresses, provider, rates, config }) {
   // Ghi nhận hoàn tiền: chỉ tin dữ liệu đọc được trên chuỗi, không tin tx hash do người dùng nhập.
   async function recordRefund(caseId, txHash) {
     const kase = getCase(caseId)
-    if (!kase) throw new ApiError(404, 'Không tìm thấy khoản này.')
-    if (kase.status !== 'REFUND_IN_PROGRESS') throw new ApiError(409, 'Khoản này chưa tới bước ghi nhận hoàn tiền.')
-    if (!/^0x[0-9a-fA-F]{64}$/.test(txHash ?? '')) throw new ApiError(400, 'Tx hash gồm 0x và 64 ký tự 0-9, a-f.')
+    if (!kase) throw new ApiError(404, 'Case not found.')
+    if (kase.status !== 'REFUND_IN_PROGRESS') throw new ApiError(409, 'This case is not at the refund recording step.')
+    if (!/^0x[0-9a-fA-F]{64}$/.test(txHash ?? '')) throw new ApiError(400, 'A tx hash is 0x followed by 64 characters (0-9, a-f).')
     const hash = txHash.toLowerCase()
-    if (db.get('SELECT 1 FROM refund_cases WHERE refund_tx_hash = ?', hash)) throw new ApiError(409, 'Tx hash này đã dùng cho khoản khác.')
+    if (db.get('SELECT 1 FROM refund_cases WHERE refund_tx_hash = ?', hash)) throw new ApiError(409, 'Already recorded for another case. One refund tx can belong to only one case.')
     const [tx, receipt] = await Promise.all([provider.getTransaction(hash), provider.getTransactionReceipt(hash)])
-    if (!tx || !receipt) throw new ApiError(409, 'Chưa thấy giao dịch này trong block nào. Chờ vài giây rồi thử lại.')
+    if (!tx || !receipt) throw new ApiError(409, 'This transaction is not in a block yet. Wait a few seconds and try again.')
     const { address } = db.get('SELECT address FROM payment_addresses WHERE order_id = ?', kase.order_id)
     const fee = receipt.gasUsed * receipt.gasPrice
-    if (receipt.status !== 1) throw new ApiError(400, 'Giao dịch hoàn đã thất bại trên chuỗi.')
-    if (tx.from !== address) throw new ApiError(400, 'Giao dịch này không gửi từ địa chỉ của đơn.')
-    if (tx.to !== kase.refund_address) throw new ApiError(400, 'Giao dịch này gửi sai người nhận.')
+    if (receipt.status !== 1) throw new ApiError(400, 'The refund transaction failed on the chain.')
+    if (tx.from !== address) throw new ApiError(400, 'Not recorded. The sender is not the order address.')
+    if (tx.to !== kase.refund_address) throw new ApiError(400, 'Not recorded. This transaction does not send to the verified address.')
     const spent = tx.value + fee
     const owed = BigInt(kase.amount_wei)
     // Cho phép lệch nhỏ vì phí gas thực tế có thể thấp hơn ước tính; phần đó nằm lại địa chỉ đơn.
-    if (spent > owed || owed - spent > fee) throw new ApiError(400, 'Số tiền hoàn cộng phí gas không khớp số phải hoàn.')
+    if (spent > owed || owed - spent > fee) throw new ApiError(400, 'Not recorded. Value plus gas does not match the amount due.')
 
     const balance = await provider.getBalance(address)
     db.tx(() => {
-      if (getCase(caseId).status !== 'REFUND_IN_PROGRESS') throw new ApiError(409, 'Khoản này vừa được ghi nhận.')
+      if (getCase(caseId).status !== 'REFUND_IN_PROGRESS') throw new ApiError(409, 'This refund was just recorded.')
       db.run("UPDATE refund_cases SET status = 'REFUNDED', refund_tx_hash = ?, refund_gas_fee_wei = ?, refund_received_wei = ?, refunded_at = ? WHERE case_id = ?",
         hash, fee.toString(), tx.value.toString(), now(), caseId)
       db.run('UPDATE payment_addresses SET last_balance_wei = ? WHERE order_id = ?', balance.toString(), kase.order_id)
@@ -346,9 +346,9 @@ export function createOrderService({ db, addresses, provider, rates, config }) {
 
   function remind(caseId) {
     const kase = getCase(caseId)
-    if (!kase) throw new ApiError(404, 'Không tìm thấy khoản này.')
+    if (!kase) throw new ApiError(404, 'Case not found.')
     if (!['AWAITING_CONTACT', 'AWAITING_REFUND_ADDRESS', 'AWAITING_BUYER_CONFIRMATION'].includes(kase.status)) {
-      throw new ApiError(409, 'Khoản này không chờ khách nên không cần nhắc.')
+      throw new ApiError(409, 'This case is not waiting for the buyer.')
     }
     notify(kase.order_id, caseId, 'REMINDER')
   }
@@ -358,6 +358,7 @@ export function createOrderService({ db, addresses, provider, rates, config }) {
     const result = {
       ...order,
       address: address.address,
+      derivation_index: address.derivation_index,
       path: addresses.pathAt(address.derivation_index),
       items: db.all('SELECT i.product_id, i.quantity, i.unit_price_usd_cents, p.name, p.image_url FROM order_items i JOIN products p USING (product_id) WHERE order_id = ?', order.order_id),
       transactions: db.all('SELECT * FROM transactions WHERE order_id = ? ORDER BY tx_id', order.order_id),
@@ -390,6 +391,7 @@ export function createOrderService({ db, addresses, provider, rates, config }) {
       if (['AWAITING_CONTACT', 'NEEDS_REVIEW'].includes(c.status)) totals.U += amount
       if (c.status === 'REFUNDED') totals.residual += amount - BigInt(c.refund_received_wei) - BigInt(c.refund_gas_fee_wei)
     }
+    const refunded = db.all("SELECT * FROM refund_cases WHERE status = 'REFUNDED'")
     for (const a of db.all('SELECT last_balance_wei FROM payment_addresses')) totals.B += BigInt(a.last_balance_wei ?? 0)
     const expected = totals.R + totals.C + totals.P + totals.U + totals.residual
     return {
@@ -398,8 +400,16 @@ export function createOrderService({ db, addresses, provider, rates, config }) {
       differenceWei: (totals.B - expected).toString(),
       revenueCents,
       counts: Object.fromEntries(db.all('SELECT status, COUNT(*) AS n FROM orders GROUP BY status').map((r) => [r.status, r.n])),
-      addresses: db.all('SELECT a.*, o.status FROM payment_addresses a JOIN orders o USING (order_id) ORDER BY derivation_index DESC')
-        .map((a) => ({ ...a, path: addresses.pathAt(a.derivation_index) })),
+      caseCounts: Object.fromEntries(db.all('SELECT status, COUNT(*) AS n FROM refund_cases GROUP BY status').map((r) => [r.status, r.n])),
+      refunds: {
+        count: refunded.length,
+        paidWei: refunded.reduce((t, c) => t + BigInt(c.refund_received_wei) + BigInt(c.refund_gas_fee_wei), 0n).toString(),
+      },
+      orders: db.all(`SELECT o.order_id, o.total_usd_cents, o.amount_eth_wei, o.status, u.email,
+          a.derivation_index, a.address, a.integrity_status, a.last_balance_wei,
+          (SELECT MIN(confirmations) FROM transactions t WHERE t.order_id = o.order_id AND chain_status <> 'DROPPED') AS confirmations
+        FROM orders o JOIN payment_addresses a USING (order_id) JOIN customers u USING (customer_id) ORDER BY o.order_id DESC`)
+        .map((o) => ({ ...o, path: addresses.pathAt(o.derivation_index) })),
       scan: scan(),
     }
   }

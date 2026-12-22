@@ -39,8 +39,8 @@ export function createAuth({ db, config }) {
   const clean = (body) => {
     const email = String(body?.email ?? '').trim().toLowerCase()
     const password = String(body?.password ?? '')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new ApiError(400, 'Email chưa đúng định dạng.')
-    if (password.length < 8 || Buffer.byteLength(password) > 72) throw new ApiError(400, 'Mật khẩu cần từ 8 ký tự.')
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new ApiError(400, 'Enter a valid email address.')
+    if (password.length < 8 || Buffer.byteLength(password) > 72) throw new ApiError(400, 'The password needs at least 8 characters.')
     return { email, password }
   }
 
@@ -48,7 +48,7 @@ export function createAuth({ db, config }) {
     async register(req, res) {
       const { email, password } = clean(req.body)
       const hash = await bcrypt.hash(password, COST)
-      if (db.get('SELECT 1 FROM customers WHERE email = ?', email)) throw new ApiError(409, 'Email này đã có tài khoản. Hãy đăng nhập.')
+      if (db.get('SELECT 1 FROM customers WHERE email = ?', email)) throw new ApiError(409, 'This email is already registered. Log in instead.')
       startSession(req, res, 'buyer', addCustomer(email, hash))
       res.status(201).json({ email })
     },
@@ -58,7 +58,7 @@ export function createAuth({ db, config }) {
         ? db.get('SELECT customer_id AS id, password_hash FROM customers WHERE email = ?', email)
         : db.get('SELECT merchant_id AS id, password_hash FROM merchant_accounts WHERE email = ?', email)
       const ok = await bcrypt.compare(password, row?.password_hash ?? dummyHash)
-      if (!row || !ok) throw new ApiError(401, 'Email hoặc mật khẩu không đúng.')
+      if (!row || !ok) throw new ApiError(401, 'Incorrect email or password.')
       startSession(req, res, role, row.id)
       res.json({ email })
     },
@@ -76,7 +76,7 @@ export function createAuth({ db, config }) {
     },
     require: (role) => (req, res, next) => {
       const id = readSession(req, role)
-      if (!id) throw new ApiError(401, 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.')
+      if (!id) throw new ApiError(401, 'Your session expired. Sign in again to continue.')
       req[role === 'buyer' ? 'customerId' : 'merchantId'] = id
       next()
     },

@@ -1,78 +1,123 @@
-import { useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, useAction } from '../api.js'
 import { SOURCE, usd } from '../format.js'
 import { useStore } from '../store.jsx'
-import { ErrorLine, Weave } from '../ui.jsx'
+import { ErrorLine, Note } from '../ui.jsx'
+
+const VILLAGES = [
+  ['Bát Tràng', 'ceramics', 'crackle-vase'], ['Hạ Thái', 'lacquer', 'lacquer-box'], ['Ngũ Xã', 'bronze casting', 'incense-burner'],
+  ['Chuyên Mỹ', 'mother-of-pearl inlay', 'jewellery-box'], ['Quất Động', 'embroidery', 'embroidery'],
+  ['Vạn Phúc', 'silk weaving', 'silk-scarf'], ['Phú Vinh', 'rattan & bamboo', 'rattan-basket'],
+]
+// Gõ "bat trang" vẫn tìm ra "Bát Tràng".
+const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
+const Icon = ({ d }) => <span className="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg></span>
 
 export function Shop() {
   const { products, cart, setQuantity, config } = useStore()
+  const [params, setParams] = useSearchParams()
+  const q = params.get('q') ?? ''
+  const list = useRef(null)
+  const shown = products.filter((p) => plain(`${p.name} ${p.description}`).includes(plain(q.trim())))
+  // Gõ ở ô tìm trên thanh đầu trang thì đưa danh sách vào tầm nhìn.
+  useEffect(() => { if (q) list.current?.scrollIntoView({ block: 'start' }) }, [!!q])
+  const minutes = config.windowSec / 60
+  const pic = (name, cls) => <img className={cls} src={`/products/${name}.svg`} alt="" />
   return (
     <main>
       <section className="hero">
+        <img className="drum" src="/drum.svg" alt="" />
+        <div className="arches left">{pic('crackle-vase', 'tall')}{pic('incense-burner', 'low')}</div>
         <div className="hero-text">
-          <h1>Đồ thủ công từ tám làng nghề Việt, trả bằng ETH</h1>
-          <p>Giá niêm yết bằng USD và được quy ra ETH lúc bạn đặt. Tiền đi thẳng từ ví của bạn tới Shop.</p>
-          <ul className="facts">
-            <li><strong>{config.windowSec / 60} phút</strong> giữ nguyên tỷ giá cho mỗi đơn</li>
-            <li><strong>Một địa chỉ</strong> nhận tiền riêng cho từng đơn</li>
-            <li><strong>{config.required} block</strong> xác nhận trước khi đơn hoàn tất</li>
-          </ul>
+          <p className="eyebrow">Handmade in Hanoi craft villages</p>
+          <h1>Heritage<br />made by hand</h1>
+          <p>Ceramics, bronze, lacquer, mother-of-pearl, silk, embroidery and rattan. Prices are in <b>USD</b>; at checkout you pay in <b>ETH</b> at a rate locked for <b>{minutes} minutes</b>.</p>
+          <a className="button gold" href="#products">View products</a>
         </div>
-        <div className="hero-cloth"><Weave done={30} total={30} /><Weave done={30} total={30} /><Weave done={30} total={30} /></div>
+        <div className="arches right">{pic('rattan-basket', 'low')}{pic('blue-vase', 'tall')}</div>
       </section>
-      <section className="page" aria-labelledby="hang">
-        <h2 id="hang">Hàng đang bán</h2>
+      <ul className="promises">
+        <li><Icon d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z" /><div><strong>Rate locked {minutes} min</strong><p>The ETH amount is fixed when your order is created.</p></div></li>
+        <li><Icon d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11ZM12 12.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z" /><div><strong>One address per order</strong><p>Each order gets its own payment address and QR code.</p></div></li>
+        <li><Icon d="M4 4h7v7H4ZM13 4h7v7h-7ZM4 13h7v7H4ZM13 16l2.500 2.500L20 14" /><div><strong>{config.required} confirmations</strong><p>An order is complete after {config.required} blocks on Ethereum.</p></div></li>
+        <li><Icon d="M4 5h16v11H9l-5 4ZM8 9h8M8 12h5" /><div><strong>Official support</strong><p>Email and the Telegram channel listed on this site only.</p></div></li>
+      </ul>
+      <section className="products-section" id="products" ref={list}>
+        <div className="products-head">
+          <div>
+            <p className="eyebrow">Our products</p>
+            <p>Each piece is made by hand in a craft village around Hanoi. The village is part of the product name or description.</p>
+            <div className="filter">
+              <input type="search" aria-label="Filter this list" placeholder="Filter this list…" value={q} onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true, preventScrollReset: true })} />
+              <span role="status">{shown.length} {shown.length === 1 ? 'product' : 'products'}</span>
+            </div>
+          </div>
+          <h2>Crafted in the villages of <em>Hà Nội</em></h2>
+        </div>
+        {!shown.length && <p>No product matches “{q}”. <button type="button" className="text" onClick={() => setParams({})}>Show all products</button></p>}
         <ul className="products">
-          {products.map((p) => (
+          {shown.map((p) => (
             <li key={p.product_id}>
-              <img src={p.image_url} alt="" width="320" height="260" loading="lazy" />
+              <div className="photo"><img src={p.image_url} alt="" width="480" height="330" loading="lazy" /></div>
               <h3>{p.name}</h3>
               <p>{p.description}</p>
               <div className="buy">
                 <strong>{usd(p.price_usd_cents)}</strong>
-                <button type="button" onClick={() => setQuantity(p.product_id, (cart[p.product_id] ?? 0) + 1)}>
-                  {cart[p.product_id] ? `Thêm nữa (đã có ${cart[p.product_id]})` : 'Thêm vào giỏ'}
+                <button type="button" className="text" aria-label={`Add ${p.name} to cart`} onClick={() => setQuantity(p.product_id, (cart[p.product_id] ?? 0) + 1)}>
+                  {cart[p.product_id] ? `In cart: ${cart[p.product_id]} · add one more` : 'Add to cart'}
                 </button>
               </div>
             </li>
           ))}
         </ul>
       </section>
+      <section className="villages">
+        <div><p className="eyebrow">Seven villages, seven crafts</p><h2>Where our pieces come from</h2></div>
+        <ul>{VILLAGES.map(([name, craft, image]) => (
+          <li key={name}><img src={`/products/${image}.svg`} alt="" loading="lazy" /><strong>{name}</strong><span>{craft}</span></li>
+        ))}</ul>
+      </section>
     </main>
   )
 }
 
-const Lines = ({ lines, edit }) => (
-  <ul className="lines">
-    {lines.map((l) => (
-      <li key={l.product_id}>
-        <img src={l.image_url} alt="" width="72" height="58" />
-        <div><strong>{l.name}</strong><span>{usd(l.price_usd_cents)} mỗi chiếc</span></div>
-        {edit
-          ? <div className="stepper">
-              <button type="button" aria-label={`Bớt ${l.name}`} onClick={() => edit(l.product_id, l.quantity - 1)}>−</button>
-              <output>{l.quantity}</output>
-              <button type="button" aria-label={`Thêm ${l.name}`} disabled={l.quantity >= 99} onClick={() => edit(l.product_id, l.quantity + 1)}>+</button>
-            </div>
-          : <span>{l.quantity} chiếc</span>}
-        <strong className="money">{usd(l.price_usd_cents * l.quantity)}</strong>
-      </li>
-    ))}
-  </ul>
+const EmptyCart = () => (
+  <main className="page"><section className="card empty"><img src="/lotus.svg" alt="" width="96" /><h1>Your cart is empty</h1><p>Pick a few pieces from the shop first.</p><Link className="button" to="/">View products</Link></section></main>
 )
-const EmptyCart = () => <main className="page narrow"><h1>Giỏ hàng đang trống</h1><p>Chọn vài món ở cửa hàng rồi quay lại đây.</p><Link className="button" to="/">Xem hàng</Link></main>
 
 export function Cart() {
-  const { lines, total, setQuantity } = useStore()
+  const { lines, total, count, setQuantity } = useStore()
   if (!lines.length) return <EmptyCart />
   return (
-    <main className="page narrow">
-      <h1>Giỏ hàng</h1>
-      <Lines lines={lines} edit={setQuantity} />
-      <p className="total"><span>Tổng cộng</span><strong>{usd(total)}</strong></p>
-      <p className="hint">Số ETH được tính ở bước sau, theo tỷ giá tại lúc bạn tạo đơn.</p>
-      <Link className="button wide" to="/xac-nhan">Đặt hàng</Link>
+    <main className="page cols-cart">
+      <section className="card">
+        <h1>Your cart</h1>
+        <table className="cart-table">
+          <thead><tr><th>Product</th><th>Unit price</th><th>Quantity</th><th>Subtotal</th><th><span className="sr">Remove</span></th></tr></thead>
+          <tbody>{lines.map((l) => (
+            <tr key={l.product_id}>
+              <td><div className="item"><img src={l.image_url} alt="" /><div><strong>{l.name}</strong><small>{l.description}</small></div></div></td>
+              <td data-label="Unit price">{usd(l.price_usd_cents)}</td>
+              <td data-label="Quantity"><div className="stepper">
+                <button type="button" aria-label={`One less ${l.name}`} onClick={() => setQuantity(l.product_id, l.quantity - 1)}>−</button>
+                <output>{l.quantity}</output>
+                <button type="button" aria-label={`One more ${l.name}`} disabled={l.quantity >= 99} onClick={() => setQuantity(l.product_id, l.quantity + 1)}>+</button>
+              </div></td>
+              <td data-label="Subtotal"><strong>{usd(l.price_usd_cents * l.quantity)}</strong></td>
+              <td><button type="button" className="text red" aria-label={`Remove ${l.name}`} onClick={() => setQuantity(l.product_id, 0)}>Remove</button></td>
+            </tr>
+          ))}</tbody>
+        </table>
+        <p><Link className="button ghost" to="/">Continue shopping</Link></p>
+      </section>
+      <aside className="card">
+        <h2 className="label">Order summary</h2>
+        <p className="split"><span>Items ({count})</span><span>{usd(total)}</span></p>
+        <p className="split total"><span>Total</span><strong>{usd(total)}</strong></p>
+        <p className="hint">Paid in ETH. The ETH amount is calculated at the next step.</p>
+        <Link className="button wide" to="/checkout">Checkout</Link>
+      </aside>
     </main>
   )
 }
@@ -80,25 +125,43 @@ export function Cart() {
 export function Checkout() {
   const { lines, total, config, setCart, me } = useStore()
   const [source, setSource] = useState('METAMASK_SELF_CUSTODY')
+  const [read, setRead] = useState(false)
   const { busy, error, run } = useAction()
   const navigate = useNavigate()
   if (!lines.length) return <EmptyCart />
+  const minutes = config.windowSec / 60
   const submit = (e) => {
     e.preventDefault()
     run('create', async () => {
       const { orderId } = await api('/orders', { sourceType: source, items: lines.map((l) => ({ productId: l.product_id, quantity: l.quantity })) })
-      navigate(`/don/${orderId}/thanh-toan`)
+      navigate(`/orders/${orderId}/pay`)
       setCart({})
     })
   }
   return (
-    <main className="page narrow">
-      <h1>Xác nhận đơn</h1>
-      <Lines lines={lines} />
-      <p className="total"><span>Tổng cộng</span><strong>{usd(total)}</strong></p>
-      <form onSubmit={submit}>
+    <main className="page cols-2">
+      <section className="card">
+        <h1>Confirm your order</h1>
+        <p className="hint">Signed in as {me.buyer} – this email receives payment notices.</p>
+        <table>
+          <thead><tr><th>Product</th><th>Qty</th><th>Subtotal</th></tr></thead>
+          <tbody>
+            {lines.map((l) => <tr key={l.product_id}><td><div className="item small"><img src={l.image_url} alt="" /><span>{l.name}</span></div></td><td>{l.quantity}</td><td>{usd(l.price_usd_cents * l.quantity)}</td></tr>)}
+            <tr className="sum"><td colSpan="2">Total</td><td><strong>{usd(total)}</strong></td></tr>
+          </tbody>
+        </table>
+        <h2 className="label">Payment method</h2>
+        <p><strong>ETH on Ethereum</strong> <span className="muted">(demo: Hardhat Local, chainId {config.chainId})</span></p>
+        <h2 className="label">What happens next</h2>
+        <ol className="numbers">
+          <li>We lock the USD to ETH rate and create a <b>new payment address only for this order</b>.</li>
+          <li>You send the exact ETH amount within <b>{minutes} minutes</b> (checked by the block time, not your clock).</li>
+          <li>The order is complete after <b>{config.required} block confirmations</b>. You get an email if anything needs your action.</li>
+        </ol>
+      </section>
+      <form className="card" onSubmit={submit}>
         <fieldset className="choices">
-          <legend>Bạn sẽ trả từ đâu?</legend>
+          <legend className="label">Where will you pay from?</legend>
           {Object.entries(SOURCE).map(([code, [label, help]]) => (
             <label key={code}>
               <input type="radio" name="source" value={code} checked={source === code} onChange={() => setSource(code)} />
@@ -106,59 +169,90 @@ export function Checkout() {
             </label>
           ))}
         </fieldset>
-        <h2>Quy tắc thanh toán</h2>
-        <ul className="rules">
-          <li>Bạn có {config.windowSec / 60} phút kể từ lúc tạo đơn. Hạn được xét theo giờ của block chứa giao dịch.</li>
-          <li>Quét mã QR chưa phải là đã trả tiền.</li>
-          <li>Trả thiếu thì Shop hoàn lại toàn bộ, không nhận gửi bù. Trả dư thì hoàn phần dư.</li>
-          <li>Phí gas của giao dịch hoàn được trừ vào số tiền hoàn.</li>
-        </ul>
-        <p className="hint">Shop sẽ báo qua {me.buyer} nếu đơn cần xử lý thêm.</p>
+        <Note tone="amber">After you continue, the ETH amount is fixed for <b>{minutes} minutes</b>. Underpayment cannot be topped up and will be refunded; payment that reaches a block after the deadline needs review. The network fee is deducted from any refund.</Note>
+        <label className="check"><input type="checkbox" checked={read} onChange={(e) => setRead(e.target.checked)} />I have read the payment rules.</label>
         <ErrorLine>{error}</ErrorLine>
-        <button className="wide" disabled={busy}>{busy ? 'Đang tạo đơn…' : 'Tạo đơn và thanh toán'}</button>
+        <div className="actions">
+          <Link className="button ghost" to="/cart">Back to cart</Link>
+          <button className="grow" disabled={busy || !read}>{busy ? 'Creating order…' : 'Continue to payment'}</button>
+        </div>
       </form>
     </main>
   )
 }
 
-export function Login({ role }) {
-  const merchant = role === 'merchant'
-  const { config, reloadMe } = useStore()
+const Field = ({ label, ...rest }) => <label className="field">{label}<input required {...rest} /></label>
+
+export function Login() {
+  const { config, me, reloadMe } = useStore()
   const [mode, setMode] = useState('login')
-  const [form, setForm] = useState({ email: '', password: '' })
+  const [form, setForm] = useState({ email: '', password: '', again: '' })
   const { busy, error, setError, run } = useAction()
-  const navigate = useNavigate()
   const { state } = useLocation()
-  const demo = merchant ? config.demoMerchant : config.demoBuyer
+  const target = state?.from ?? '/orders'
   const signup = mode === 'register'
+  if (me.buyer) return <Navigate to={target} replace />
   const send = (path, body) => run('login', async () => {
     await api(path, body)
     await reloadMe()
-    navigate(state?.from ?? (merchant ? '/merchant' : '/don'), { replace: true })
   })
-  const submit = (e) => { e.preventDefault(); send(merchant ? '/merchant/login' : signup ? '/register' : '/login', form) }
+  const submit = (e) => {
+    e.preventDefault()
+    if (signup && form.password !== form.again) return setError('The two passwords do not match.')
+    send(signup ? '/register' : '/login', { email: form.email, password: form.password })
+  }
   const field = (name) => ({ value: form[name], onChange: (e) => setForm({ ...form, [name]: e.target.value }) })
+  const tab = (key, label) => <button type="button" aria-pressed={mode === key} onClick={() => { setMode(key); setError('') }}>{label}</button>
   return (
-    <main className="page form-page">
-      <h1>{merchant ? 'Đăng nhập người bán' : signup ? 'Tạo tài khoản Shop' : 'Đăng nhập'}</h1>
-      {!merchant && state?.from && <p className="hint">Đăng nhập để đơn gắn với email của bạn. Giỏ hàng vẫn được giữ.</p>}
-      <form onSubmit={submit}>
-        <label>Email<input type="email" autoComplete="email" required {...field('email')} /></label>
-        <label>Mật khẩu<input type="password" autoComplete={signup ? 'new-password' : 'current-password'} required minLength={8} {...field('password')} /></label>
-        {signup && <p className="hint">Từ 8 ký tự. Đây là trang demo, đừng dùng mật khẩu thật của bạn.</p>}
-        <ErrorLine>{error}</ErrorLine>
-        <button className="wide" disabled={busy}>{busy ? 'Đang xử lý…' : signup ? 'Tạo tài khoản' : 'Đăng nhập'}</button>
-      </form>
-      {demo && !signup && (
-        <button type="button" className="wide second" disabled={busy} onClick={() => send(merchant ? '/merchant/login' : '/login', demo)}>
-          Vào bằng tài khoản demo ({demo.email})
-        </button>
-      )}
-      {!merchant && (
-        <button type="button" className="plain" onClick={() => { setMode(signup ? 'login' : 'register'); setError('') }}>
-          {signup ? 'Đã có tài khoản? Đăng nhập' : 'Chưa có tài khoản? Tạo mới'}
-        </button>
-      )}
+    <main className="login">
+      <section className="login-side">
+        <img className="drum" src="/drum.svg" alt="" />
+        <p className="eyebrow">Mộc Lam Craft · Account</p>
+        <h1>Vietnamese heritage, made by hand.</h1>
+        <p>Log in to place an order. Your email is the only channel we use to contact you if a payment needs review or a refund.</p>
+        <div className="note glass"><b>We never ask for your seed phrase, private key, password or OTP</b> – by email, Telegram or on this site.</div>
+        <img src="/lotus.svg" alt="" width="76" />
+      </section>
+      <section className="login-form">
+        <div className="card">
+          <div className="switch">{tab('login', 'Log in')}{tab('register', 'Sign up')}</div>
+          {error ? <ErrorLine>{error}</ErrorLine> : state?.from && <Note tone="amber">Please log in to continue. Your cart is kept in this browser.</Note>}
+          <form onSubmit={submit}>
+            <Field label="Email" type="email" autoComplete="email" {...field('email')} />
+            <Field label="Password" type="password" minLength={8} autoComplete={signup ? 'new-password' : 'current-password'} {...field('password')} />
+            {signup && <Field label="Confirm password" type="password" minLength={8} autoComplete="new-password" {...field('again')} />}
+            {signup && <p className="hint">At least 8 characters. This is a demo, do not use a real password.</p>}
+            <button className="wide" disabled={busy}>{busy ? 'One moment…' : signup ? 'Create account' : 'Log in'}</button>
+          </form>
+          {!signup && <button type="button" className="ghost wide" disabled={busy} onClick={() => send('/login', config.demoBuyer)}>Use demo account</button>}
+          <p className="center"><Link to="/">Back to shop</Link></p>
+        </div>
+      </section>
+    </main>
+  )
+}
+
+export function Help() {
+  const { config } = useStore()
+  return (
+    <main className="page cols-2">
+      <section className="card">
+        <h1>Help · Telegram</h1>
+        <p>Contact us on the official Telegram channel if a payment was late, too low or too high. Always give your order number.</p>
+        {config.telegramUrl
+          ? <p><a className="button" href={config.telegramUrl} target="_blank" rel="noreferrer">Open Telegram</a></p>
+          : <Note>The demo has no Telegram channel yet. The Merchant records the buyer’s choice in the console instead.</Note>}
+        <Note tone="green"><b>We never ask for your seed phrase, private key, password or OTP.</b> Refund addresses are only accepted on this site, after you log in.</Note>
+      </section>
+      <section className="card">
+        <h2 className="label">What happens to your money</h2>
+        <dl>
+          <div className="row"><dt>Too low</dt><dd>No top-up. The full amount is refunded after {config.required} confirmations.</dd></div>
+          <div className="row"><dt>Too high</dt><dd>The order goes ahead. Only the excess is refunded.</dd></div>
+          <div className="row"><dt>Too late</dt><dd>Held for review. You choose to keep the order, cancel it or change the product.</dd></div>
+          <div className="row"><dt>Network fee</dt><dd>Deducted from every refund.</dd></div>
+        </dl>
+      </section>
     </main>
   )
 }

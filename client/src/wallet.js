@@ -36,7 +36,7 @@ const fail = (message, code) => { throw Object.assign(new Error(message), { code
 // Các trạng thái lỗi (a) đến (d) của W4: chưa cài, sai mạng, từ chối ký, không đủ ETH.
 export async function payWithMetaMask(order, chainId) {
   const { ethereum } = window
-  if (!ethereum) fail('Trình duyệt này chưa có MetaMask. Cài tiện ích MetaMask, hoặc trả từ ví ngoài bằng địa chỉ bên cạnh.', 'MISSING')
+  if (!ethereum) fail('MetaMask was not found in this browser. Pay from any other wallet: scan the QR or copy the address and amount.', 'MISSING')
   const wanted = toQuantity(chainId)
   try {
     const [from] = await ethereum.request({ method: 'eth_requestAccounts' })
@@ -50,18 +50,18 @@ export async function payWithMetaMask(order, chainId) {
           params: [{ chainId: wanted, chainName: 'Mộc Lam Demo (Hardhat)', rpcUrls: [rpcUrl()], nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 } }],
         })
       }
-      if ((await ethereum.request({ method: 'eth_chainId' })) !== wanted) fail(`MetaMask đang ở mạng khác. Chuyển sang mạng demo (chainId ${chainId}) rồi thử lại.`)
+      if ((await ethereum.request({ method: 'eth_chainId' })) !== wanted) fail(`Your wallet is on another network. Switch to Hardhat Local (${chainId}) and try again.`)
     }
     // Đọc số dư từ chính máy chủ này để biết MetaMask có trỏ đúng mạng demo không.
     const balance = await getProvider(chainId).getBalance(from)
-    if (balance <= BigInt(order.amount_eth_wei)) fail('Ví MetaMask chưa đủ ETH thử cho đơn này. Nạp ETH thử rồi thanh toán lại.', { needsFunds: from })
+    if (balance <= BigInt(order.amount_eth_wei)) fail('MetaMask: insufficient funds for amount + gas fee. Nothing was sent; the order is unchanged.', { needsFunds: from })
     return await ethereum.request({
       method: 'eth_sendTransaction',
       params: [{ from, to: order.address, value: toQuantity(BigInt(order.amount_eth_wei)) }],
     })
   } catch (error) {
-    if (error.code === 4001) fail('Bạn đã từ chối trong MetaMask. Đơn vẫn chờ, bạn có thể thử lại.')
-    if (error.code === -32002) fail('MetaMask đang chờ bạn trả lời một yêu cầu trước đó. Mở MetaMask để xử lý.')
+    if (error.code === 4001) fail('You rejected the request in MetaMask. Nothing was sent; the order is unchanged.')
+    if (error.code === -32002) fail('MetaMask is waiting for your answer to an earlier request. Open MetaMask to continue.')
     throw error
   }
 }

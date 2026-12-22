@@ -108,11 +108,11 @@ export async function startChain({ chainId, blockTimeMs }) {
   const simulateReorg = (txHash, { dropTarget = false } = {}) =>
     exclusive(async () => {
       const receipt = await rpc('eth_getTransactionReceipt', [txHash])
-      if (!receipt) throw new Error('Giao dịch không còn trên chuỗi.')
+      if (!receipt) throw new Error('The transaction is no longer on the chain.')
       const fork = Number(receipt.blockNumber) - 1
       const snapshotId = snapshots.get(fork)
       const oldHead = await height()
-      if (!snapshotId) throw new Error('Block này đã quá sâu để giả lập reorg.')
+      if (!snapshotId) throw new Error('This block is too deep for a simulated reorg.')
 
       const orphaned = []
       for (let n = fork + 1; n <= oldHead; n++) {
@@ -129,10 +129,15 @@ export async function startChain({ chainId, blockTimeMs }) {
           continue
         }
         const raw = rawByHash.get(hash)
-        if (raw) await rpc('eth_sendRawTransaction', [raw]).catch(() => {})
+        if (!raw) continue
+        // Ví vừa được cấp ETH trong chính đoạn bị thay: phải đào giao dịch cấp trước thì nút mới nhận giao dịch sau.
+        await rpc('eth_sendRawTransaction', [raw]).catch(async () => {
+          await mineOne({ catchUp: true })
+          await rpc('eth_sendRawTransaction', [raw]).catch(() => {})
+        })
       }
       await mineOne()
-      return { fork, oldHead, newHead: oldHead + 1, orphanedBlocks: oldHead - fork }
+      return { fork, oldHead, newHead: await height(), orphanedBlocks: oldHead - fork }
     })
 
   const timer = setInterval(() => {
@@ -144,8 +149,8 @@ export async function startChain({ chainId, blockTimeMs }) {
     rpc,
     sendRaw: (raw) => {
       const tx = Transaction.from(raw)
-      if (tx.chainId !== BigInt(chainId)) throw new Error(`Sai chainId, mạng demo dùng ${chainId}.`)
-      if (keccak256(raw) !== tx.hash) throw new Error('Giao dịch không hợp lệ.')
+      if (tx.chainId !== BigInt(chainId)) throw new Error(`Wrong chainId, the demo network uses ${chainId}.`)
+      if (keccak256(raw) !== tx.hash) throw new Error('Invalid transaction.')
       return sendRaw(raw)
     },
     sendFromFunder,

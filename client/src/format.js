@@ -6,48 +6,57 @@ export const ethFull = (wei) => {
   const [whole, frac = ''] = formatEther(wei).split('.')
   return `${whole}.${frac.padEnd(18, '0')}`
 }
-export const eth = (wei) => `${formatEther(wei).replace(/\.0$/, '')} ETH`
-export const ethShort = (wei) => {
-  const value = Number(formatEther(wei))
-  return `${value !== 0 && Math.abs(value) < 0.000001 ? '<0.000001' : value.toLocaleString('en-US', { maximumFractionDigits: 6 })} ETH`
+// Ô tổng quan: cắt xuống 6 chữ số, không làm tròn lên.
+export const eth6 = (wei) => ethFull(wei).slice(0, -12)
+export const short = (hash) => `${hash.slice(0, 6)}…${hash.slice(-4)}`
+export const caseId = (id) => `C-${String(id).padStart(4, '0')}`
+export const block = (n) => `#${Number(n).toLocaleString('en-US')}`
+export const hms = (sec) => new Date(sec * 1000).toLocaleTimeString('en-GB')
+export const dayTime = (sec) => new Date(sec * 1000).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(',', '')
+export const mmss = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`
+export const zone = () => {
+  const h = -new Date().getTimezoneOffset() / 60
+  return `UTC${h < 0 ? '−' : '+'}${Math.abs(h)}`
 }
-export const short = (hash) => `${hash.slice(0, 8)}…${hash.slice(-6)}`
-export const clock = (sec) => new Date(sec * 1000).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit' })
 
-// 12 trạng thái đơn, Bảng 7.12
+// 12 trạng thái đơn, Bảng 7.12. Khách thấy tên dễ hiểu, người bán thấy mã gốc.
 export const ORDER_STATUS = {
-  PENDING_PAYMENT: ['Chờ thanh toán', 'wait'],
-  RECEIVED: ['Đã nhận', 'move'],
-  CONFIRMING: ['Đang xác nhận', 'move'],
-  OVERPAID: ['Thừa tiền, chờ hoàn phần dư', 'warn'],
-  UNDERPAID: ['Thiếu tiền, chờ hoàn tiền', 'warn'],
-  EXPIRED: ['Hết hạn', 'off'],
-  LATE_REVIEW: ['Thanh toán muộn, chờ đối soát', 'warn'],
-  LATE_CONFIRMING: ['Thanh toán muộn, đang xác nhận', 'move'],
-  LATE_REFUND: ['Thanh toán muộn, chờ hoàn tiền', 'warn'],
-  NEEDS_REVIEW: ['Cần đối soát', 'bad'],
-  COMPLETED: ['Hoàn tất', 'good'],
-  REFUNDED: ['Đã hoàn tiền', 'good'],
+  PENDING_PAYMENT: 'Waiting for payment',
+  RECEIVED: 'Payment detected',
+  CONFIRMING: 'Confirming',
+  OVERPAID: 'Overpaid – excess refund',
+  UNDERPAID: 'Underpaid – full refund',
+  EXPIRED: 'Expired',
+  LATE_REVIEW: 'Late payment – review',
+  LATE_CONFIRMING: 'Late – accepted, confirming',
+  LATE_REFUND: 'Late – full refund',
+  NEEDS_REVIEW: 'Needs review',
+  COMPLETED: 'Completed',
+  REFUNDED: 'Refunded',
 }
 // 8 trạng thái khoản, Bảng 7.14
 export const CASE_STATUS = {
-  AWAITING_CONTACT: ['Chờ khách liên hệ Telegram', 'wait'],
-  AWAITING_REFUND_ADDRESS: ['Chờ khách điền địa chỉ hoàn', 'wait'],
-  AWAITING_BUYER_CONFIRMATION: ['Chờ khách xác nhận địa chỉ hoàn', 'wait'],
-  AWAITING_MERCHANT_VERIFICATION: ['Chờ Shop xác minh địa chỉ', 'warn'],
-  REFUND_IN_PROGRESS: ['Đang xử lý hoàn tiền', 'move'],
-  REFUNDED: ['Đã hoàn tiền', 'good'],
-  NEEDS_REVIEW: ['Cần đối soát', 'bad'],
-  LATE_ACCEPTED: ['Đã chấp nhận trả muộn', 'good'],
+  AWAITING_CONTACT: 'Awaiting contact',
+  AWAITING_REFUND_ADDRESS: 'Awaiting your address',
+  AWAITING_BUYER_CONFIRMATION: 'Awaiting your address',
+  AWAITING_MERCHANT_VERIFICATION: 'Awaiting Merchant verification',
+  REFUND_IN_PROGRESS: 'Refund in progress',
+  REFUNDED: 'Refunded',
+  NEEDS_REVIEW: 'Case: needs review',
+  LATE_ACCEPTED: 'Late payment accepted',
 }
-export const CASE_TYPE = {
-  UNDERPAID: 'Trả thiếu', OVERPAID_EXCESS: 'Phần trả dư', LATE_PAYMENT: 'Trả muộn',
-  BALANCE_MISMATCH: 'Lệch số dư', EXTRA_PAYMENT: 'Tiền đến thêm',
+export const CASE_NAME = {
+  UNDERPAID: 'underpayment', OVERPAID_EXCESS: 'overpayment', LATE_PAYMENT: 'late payment',
+  BALANCE_MISMATCH: 'balance mismatch', EXTRA_PAYMENT: 'extra payment',
 }
 export const SOURCE = {
-  METAMASK_SELF_CUSTODY: ['MetaMask hoặc ví tự quản lý', 'Bạn giữ khóa của ví. Nếu phải hoàn tiền, Shop đề xuất chính địa chỉ đã gửi.'],
-  EXCHANGE: ['Ví trên sàn giao dịch', 'Binance, OKX… Nếu phải hoàn tiền, bạn sẽ điền địa chỉ ví cá nhân.'],
-  OTHER: ['Nguồn khác', 'Không chắc thì chọn mục này. Khi hoàn tiền, bạn sẽ điền địa chỉ nhận.'],
+  METAMASK_SELF_CUSTODY: ['MetaMask or my own wallet', 'A wallet where you control the keys. If a refund is needed we will propose the sending address for you to confirm.', 'MetaMask / own wallet'],
+  EXCHANGE: ['Exchange wallet', 'Withdrawal from an exchange. The sending address belongs to the exchange, so for any refund you must enter your personal wallet address.', 'an exchange'],
+  OTHER: ['Other / not sure', 'You will enter a refund address if one is needed; the Merchant verifies it manually.', 'another source'],
 }
-export const LATE_CHOICE = { KEEP_ORDER: 'Vẫn mua sản phẩm cũ', CANCEL: 'Không mua nữa', CHANGE_PRODUCT: 'Đổi sang sản phẩm khác' }
-export const TX_STATUS = { CONFIRMING: ['Đang xác nhận', 'move'], CONFIRMED: ['Đủ an toàn', 'good'], DROPPED: ['Mất do reorg', 'bad'] }
+export const LATE_CHOICE = {
+  KEEP_ORDER: 'KEEP_ORDER – buy at the locked rate',
+  CANCEL: 'CANCEL – full refund',
+  CHANGE_PRODUCT: 'CHANGE_PRODUCT – full refund, then a new order',
+}
+export const BUYER_TURN = ['AWAITING_CONTACT', 'AWAITING_REFUND_ADDRESS', 'AWAITING_BUYER_CONFIRMATION']

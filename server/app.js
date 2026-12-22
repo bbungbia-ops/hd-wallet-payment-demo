@@ -22,7 +22,7 @@ function rateLimit(max, windowMs = 60_000) {
   return (req, res, next) => {
     const n = (hits.get(req.ip) ?? 0) + 1
     hits.set(req.ip, n)
-    if (n > max) throw new ApiError(429, 'Bạn thao tác quá nhanh. Chờ một phút rồi thử lại.')
+    if (n > max) throw new ApiError(429, 'Too many requests. Wait a minute, then try again.')
     next()
   }
 }
@@ -45,12 +45,12 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
 
   const id = (value) => {
     const n = Number(value)
-    if (!Number.isSafeInteger(n) || n < 1) throw new ApiError(404, 'Không tìm thấy.')
+    if (!Number.isSafeInteger(n) || n < 1) throw new ApiError(404, 'Not found.')
     return n
   }
   const ownOrder = (req) => {
     const order = orders.getOrder(id(req.params.id))
-    if (!order || order.customer_id !== req.customerId) throw new ApiError(404, 'Không tìm thấy đơn này trong tài khoản của bạn.')
+    if (!order || order.customer_id !== req.customerId) throw new ApiError(404, 'This order is not in your account.')
     return order
   }
   const withReorgs = (view) => ({
@@ -83,7 +83,13 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
   // Khách hàng: chỉ thấy đơn của chính mình
   api.get('/orders', buyer, (req, res) => {
     const list = db.all('SELECT * FROM orders WHERE customer_id = ? ORDER BY order_id DESC', req.customerId)
-    res.json(list.map((o) => ({ ...o, cases: orders.casesOf(o.order_id) })))
+    res.json(list.map((o) => ({
+      ...o,
+      cases: orders.casesOf(o.order_id),
+      items: db.all('SELECT p.name, i.quantity FROM order_items i JOIN products p USING (product_id) WHERE order_id = ?', o.order_id),
+      confirmations: Math.min(config.requiredConfirmations, ...orders.liveTxs(o.order_id).map((t) => t.confirmations)),
+      server_time: Math.floor(Date.now() / 1000),
+    })))
   })
   api.post('/orders', buyer, rateLimit(20), async (req, res) => {
     const orderId = await orders.createOrder(req.customerId, req.body?.items, req.body?.sourceType)
@@ -105,16 +111,22 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
   // Merchant
   api.get('/merchant/dashboard', merchant, (req, res) => res.json(orders.dashboard()))
   api.get('/merchant/transactions', merchant, (req, res) =>
-    res.json(db.all('SELECT t.*, o.status AS order_status, o.expires_at, a.address FROM transactions t JOIN orders o USING (order_id) JOIN payment_addresses a USING (order_id) ORDER BY tx_id DESC LIMIT 200')))
+    res.json(db.all('SELECT t.*, o.status AS order_status, o.expires_at, o.amount_eth_wei, a.address, c.case_type, c.status AS case_status FROM transactions t JOIN orders o USING (order_id) JOIN payment_addresses a USING (order_id) LEFT JOIN refund_cases c ON c.case_id = t.case_id ORDER BY tx_id DESC LIMIT 200')))
   api.get('/merchant/cases', merchant, (req, res) => {
     const rows = db.all('SELECT c.*, o.status AS order_status, u.email FROM refund_cases c JOIN orders o USING (order_id) JOIN customers u USING (customer_id) ORDER BY case_id DESC LIMIT 200')
-    res.json(rows.map((c) => ({
-      ...c, unlocked: c.case_type === 'BALANCE_MISMATCH' || orders.liveTxs(c.order_id).every((tx) => tx.chain_status === 'CONFIRMED'),
-    })))
+    res.json(rows.map((c) => {
+      const txs = orders.liveTxs(c.order_id)
+      return {
+        ...c,
+        unlocked: c.case_type === 'BALANCE_MISMATCH' || txs.every((tx) => tx.chain_status === 'CONFIRMED'),
+        confirmations: txs.length ? Math.min(config.requiredConfirmations, ...txs.map((tx) => tx.confirmations)) : null,
+        last_email: db.get('SELECT email_type, status, sent_at FROM email_notifications WHERE case_id = ? ORDER BY notification_id DESC LIMIT 1', c.case_id) ?? null,
+      }
+    }))
   })
   const caseView = async (caseId) => {
     const kase = orders.getCase(caseId)
-    if (!kase) throw new ApiError(404, 'Không tìm thấy khoản này.')
+    if (!kase) throw new ApiError(404, 'Case not found.')
     const emails = db.all('SELECT * FROM email_notifications WHERE case_id = ? ORDER BY notification_id', caseId)
     return {
       case: kase, emails,
@@ -137,28 +149,29 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
 
   // Công cụ demo: ví giả lập và điều khiển mạng thử. Không thuộc hệ thống thật.
   const demo = express.Router()
-  demo.use(rateLimit(60))
-  const parseTo = (value) => {
-    if (!/^0x[0-9a-fA-F]{40}$/.test(value ?? '')) throw new ApiError(400, 'Địa chỉ không hợp lệ.')
-    return value.toLowerCase()
-  }
   demo.get('/chain', async (req, res) => {
     const block = await chain.provider.getBlock('latest')
     res.json({ height: block.number, hash: block.hash, timestamp: block.timestamp })
   })
+  // Số block được đọc 3 giây một lần nên không tính vào giới hạn thao tác.
+  demo.use(rateLimit(60))
+  const parseTo = (value) => {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(value ?? '')) throw new ApiError(400, 'Invalid address.')
+    return value.toLowerCase()
+  }
   demo.post('/faucet', async (req, res) => {
     res.json({ txHash: await chain.sendFromFunder({ to: parseTo(req.body?.address), value: parseEther('5') }) })
   })
   demo.post('/exchange-withdraw', buyer, async (req, res) => {
     const to = parseTo(req.body?.to)
     const amount = String(req.body?.amountWei ?? '')
-    if (!/^[1-9]\d{0,21}$/.test(amount) || BigInt(amount) > parseEther('1000')) throw new ApiError(400, 'Số tiền không hợp lệ.')
+    if (!/^[1-9]\d{0,21}$/.test(amount) || BigInt(amount) > parseEther('1000')) throw new ApiError(400, 'Invalid amount.')
     const send = req.body?.viaContract ? chain.sendViaContract(to, BigInt(amount)) : chain.sendFromFunder({ to, value: BigInt(amount) })
     res.json({ txHash: await send })
   })
   demo.post('/orders/:id/expire', buyer, (req, res) => {
     const order = ownOrder(req)
-    if (order.status !== 'PENDING_PAYMENT') throw new ApiError(409, 'Chỉ tua được đơn đang chờ thanh toán.')
+    if (order.status !== 'PENDING_PAYMENT') throw new ApiError(409, 'Only an order waiting for payment can be skipped past its deadline.')
     const createdAt = Math.floor(Date.now() / 1000) - config.paymentWindowSec - 1
     db.run('UPDATE orders SET created_at = ?, expires_at = ? WHERE order_id = ?', createdAt, createdAt + config.paymentWindowSec, order.order_id)
     res.json({ ok: true })
@@ -166,7 +179,7 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
   demo.post('/orders/:id/reorg', buyer, async (req, res) => {
     const order = ownOrder(req)
     const tx = orders.liveTxs(order.order_id).filter((t) => t.chain_status === 'CONFIRMING').at(-1)
-    if (!tx) throw new ApiError(409, 'Cần một giao dịch chưa đủ xác nhận để giả lập reorg.')
+    if (!tx) throw new ApiError(409, 'A reorg needs a transaction that is still confirming.')
     const result = await chain.simulateReorg(tx.tx_hash, { dropTarget: req.body?.mode === 'drop' })
     res.json(result)
   })
@@ -174,15 +187,15 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
   const sentRefunds = new Map()
   demo.post('/signer/refund', merchant, async (req, res) => {
     const kase = orders.getCase(id(req.body?.caseId))
-    if (kase?.status !== 'REFUND_IN_PROGRESS') throw new ApiError(409, 'Khoản này chưa được xác minh địa chỉ hoàn.')
+    if (kase?.status !== 'REFUND_IN_PROGRESS') throw new ApiError(409, 'The refund address of this case is not verified yet.')
     if (!sentRefunds.has(kase.case_id)) {
       const sending = (async () => {
         const row = db.get('SELECT derivation_index FROM payment_addresses WHERE order_id = ?', kase.order_id)
         const wallet = signer.walletAt(row.derivation_index, chain.provider)
         const gasPrice = await orders.refundGasPrice()
         const value = BigInt(kase.amount_wei) - 21_000n * gasPrice
-        if (value <= 0n) throw new ApiError(409, 'Số phải hoàn không lớn hơn phí gas.')
-        if ((await chain.provider.getCode(kase.refund_address)) !== '0x') throw new ApiError(409, 'Địa chỉ hoàn là hợp đồng, ví ký demo chỉ gửi tới ví thường.')
+        if (value <= 0n) throw new ApiError(409, 'The amount due is not larger than the gas fee.')
+        if ((await chain.provider.getCode(kase.refund_address)) !== '0x') throw new ApiError(409, 'The refund address is a contract. The demo signer only sends to normal wallets.')
         const nonce = await chain.provider.getTransactionCount(wallet.address, 'pending')
         const raw = await wallet.signTransaction({
           type: 0, chainId: config.chainId, nonce, to: kase.refund_address, value, gasLimit: 21_000n, gasPrice,
@@ -195,7 +208,7 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
     res.json({ txHash: await sentRefunds.get(kase.case_id) })
   })
   api.use('/demo', demo)
-  api.use((req, res) => res.status(404).json({ error: 'Không có API này.' }))
+  api.use((req, res) => res.status(404).json({ error: 'Unknown API route.' }))
   app.use('/api', api)
 
   // Cổng RPC công khai để MetaMask kết nối vào mạng demo.
@@ -218,7 +231,7 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
       }
     }
     if (!Array.isArray(req.body)) return res.json(await handle(req.body))
-    if (req.body.length > 50) throw new ApiError(400, 'Batch quá lớn.')
+    if (req.body.length > 50) throw new ApiError(400, 'Batch too large.')
     res.json(await Promise.all(req.body.map(handle)))
   })
 
@@ -232,7 +245,7 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
     if (res.headersSent) return next(error)
     const status = error.status ?? 500
     if (status >= 500) console.error(error)
-    const message = error instanceof ApiError ? error.message : status < 500 ? 'Yêu cầu không hợp lệ.' : 'Máy chủ gặp lỗi. Hãy thử lại.'
+    const message = error instanceof ApiError ? error.message : status < 500 ? 'Invalid request.' : 'The server hit an error. Please try again.'
     res.status(status).json({ error: message })
   })
   return app

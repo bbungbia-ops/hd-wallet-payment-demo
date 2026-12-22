@@ -15,24 +15,24 @@ npm start        # http://localhost:3000
 npm test         # chạy hệ thống thật với mọi tình huống thanh toán
 ```
 
-Tài khoản demo: khách `khach@demo.vn`, người bán `merchant@demo.vn`, mật khẩu đều là `demo1234`.
+Tài khoản demo: khách `buyer@demo.test`, người bán `merchant@demo.test`, mật khẩu đều là `demo1234`.
 
 ## Kịch bản trình diễn
 
-Khung **Công cụ demo** cạnh mỗi đơn đóng vai ví của khách và mạng lưới.
+Giao diện viết bằng tiếng Anh như hình W0 đến W9 trong báo cáo. Khung **Demo tools** dưới mỗi đơn đóng vai ví của khách và mạng lưới.
 
 | Tình huống | Cách làm | Kết quả |
 |---|---|---|
-| Trả đủ | Trả đúng số tiền | Đang xác nhận, rồi Hoàn tất sau khoảng 40 đến 60 giây |
-| Trả thiếu | Trả thiếu 40% | Khách xác nhận địa chỉ, người bán xác minh, ký và ghi nhận hoàn |
-| Trả dư | Trả dư 25% | Đơn vẫn hoàn tất, phần dư thành khoản chờ hoàn |
-| Trả muộn | Tua quá hạn 15 phút, rồi trả | Người bán ghi lựa chọn của khách ở Khoản cần xử lý |
-| Reorg | Khi đang xác nhận, bấm Reorg | Đếm lại từ đầu, hoặc chuyển Cần đối soát nếu mất giao dịch |
-| Tiền qua hợp đồng | Chọn Ví trên sàn, đánh dấu Sàn gửi qua hợp đồng | Phát hiện nhờ so số dư, chuyển Cần đối soát |
+| Trả đủ | Pay exact amount | CONFIRMING, rồi COMPLETED sau khoảng 40 đến 60 giây |
+| Trả thiếu | Pay 40% less | UNDERPAID: khách xác nhận địa chỉ, người bán xác minh, ký và ghi nhận hoàn |
+| Trả dư | Pay 25% more | OVERPAID: đơn vẫn hoàn tất, phần dư thành khoản chờ hoàn |
+| Trả muộn | Skip past the deadline, rồi Pay exact amount | LATE_REVIEW: người bán ghi lựa chọn của khách ở Exception cases |
+| Reorg | Khi đang CONFIRMING, bấm một nút Reorg | Đếm lại từ đầu, hoặc NEEDS_REVIEW nếu mất giao dịch |
+| Tiền qua hợp đồng | Chọn Exchange wallet, đánh dấu Exchange sends through a contract | NEEDS_REVIEW nhờ so số dư |
 
 ### Dùng MetaMask
 
-Bấm **Trả bằng MetaMask**, trang tự thêm mạng demo và cho nạp 5 ETH thử. Mỗi lần máy chủ khởi động lại, chuỗi được tạo mới: nếu MetaMask báo sai nonce, vào Settings, Advanced, Clear activity tab data.
+Bấm **Pay with MetaMask**, trang tự thêm mạng demo và cho nạp 5 ETH thử. Mỗi lần máy chủ khởi động lại, chuỗi được tạo mới: nếu MetaMask báo sai nonce, vào Settings, Advanced, Clear activity tab data.
 
 ## Cấu trúc
 
@@ -61,5 +61,5 @@ Bấm **Trả bằng MetaMask**, trang tự thêm mạng demo và cho nạp 5 ET
 ## Giới hạn của bản demo
 
 - Dữ liệu và chuỗi nằm trong bộ nhớ, mất khi máy chủ khởi động lại. Gói miễn phí của Render ngủ sau 15 phút không có ai truy cập.
-- Email không gửi ra ngoài mà hiện ở trang Hộp thư.
+- Email không gửi ra ngoài mà hiện ở trang Emails (`/inbox`).
 - Ví ký của người bán chạy cùng máy chủ để tiện trình diễn. Khi triển khai thật, nó phải nằm ở thiết bị riêng.

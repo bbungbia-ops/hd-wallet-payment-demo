@@ -1,76 +1,114 @@
 import { useEffect } from 'react'
-import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from './api.js'
 import { RequireBuyer, RequireMerchant, useStore } from './store.jsx'
-import { Weave } from './ui.jsx'
-import { Cart, Checkout, Login, Shop } from './pages/Shop.jsx'
-import { Inbox, Orders, OrderStatus, Pay } from './pages/Buyer.jsx'
-import { CaseDetail, Cases, Dashboard, Transactions } from './pages/Merchant.jsx'
+import { Cart, Checkout, Help, Login, Shop } from './pages/Shop.jsx'
+import { Inbox, Orders, OrderPage, Pay } from './pages/Buyer.jsx'
+import { CaseDetail, Cases, Dashboard, MerchantLogin, Transactions } from './pages/Merchant.jsx'
 
-function Header() {
+const Brand = ({ merchant }) => (
+  <Link to={merchant ? '/merchant' : '/'} className="brand">
+    <img src="/favicon.svg" alt="" width="40" height="40" />
+    <span><b>MỘC LAM</b><small>{merchant ? 'MERCHANT CONSOLE' : 'CRAFT · DEMO STORE'}</small></span>
+  </Link>
+)
+
+function Search() {
+  const [params] = useSearchParams()
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  return (
+    <input type="search" className="search" aria-label="Search handicrafts" placeholder="Search handicrafts…"
+      value={pathname === '/' ? params.get('q') ?? '' : ''}
+      onChange={(e) => navigate(e.target.value ? `/?q=${encodeURIComponent(e.target.value)}` : '/', { replace: pathname === '/' })} />
+  )
+}
+
+function Header({ merchant }) {
   const { me, count, reloadMe } = useStore()
   const navigate = useNavigate()
-  const merchant = useLocation().pathname.startsWith('/merchant')
   const logout = async () => {
     await api(merchant ? '/merchant/logout' : '/logout', {}).catch(() => {})
     await reloadMe()
-    navigate(merchant ? '/merchant/dang-nhap' : '/')
+    navigate(merchant ? '/merchant/login' : '/')
   }
   return (
-    <header className={merchant ? 'top merchant' : 'top'}>
+    <header className="top">
       <div className="bar">
-        <Link to={merchant ? '/merchant' : '/'} className="brand">Mộc Lam{merchant && <span> quản lý</span>}</Link>
-        <nav aria-label="Chính">
+        <Brand merchant={merchant} />
+        <nav aria-label="Main">
           {merchant ? me.merchant && <>
-            <NavLink to="/merchant" end>Tổng quan</NavLink>
-            <NavLink to="/merchant/giao-dich">Giao dịch</NavLink>
-            <NavLink to="/merchant/khoan">Khoản cần xử lý</NavLink>
+            <NavLink to="/merchant" end>Dashboard</NavLink>
+            <NavLink to="/merchant/transactions">Transactions</NavLink>
+            <NavLink to="/merchant/cases">Exception cases</NavLink>
           </> : <>
-            <NavLink to="/" end>Cửa hàng</NavLink>
-            <NavLink to="/gio-hang">Giỏ hàng{count > 0 && ` (${count})`}</NavLink>
-            {me.buyer && <NavLink to="/don">Đơn của tôi</NavLink>}
-            {me.buyer && <NavLink to="/thu">Hộp thư</NavLink>}
+            <NavLink to="/" end>Shop</NavLink>
+            <NavLink to="/orders">My orders</NavLink>
+            <NavLink to="/help">Help · Telegram</NavLink>
           </>}
         </nav>
+        {!merchant && <Search />}
         <div className="who">
-          {(merchant ? me.merchant : me.buyer)
-            ? <><span title={merchant ? me.merchant : me.buyer}>{merchant ? me.merchant : me.buyer}</span><button type="button" className="plain" onClick={logout}>Đăng xuất</button></>
-            : !merchant && <NavLink to="/dang-nhap">Đăng nhập</NavLink>}
-          <Link to={merchant ? '/' : '/merchant'}>{merchant ? 'Về cửa hàng' : 'Trang người bán'}</Link>
+          {merchant
+            ? me.merchant
+              ? <><span>{me.merchant}</span><button type="button" className="text gold" onClick={logout}>Log out</button></>
+              : <span>Not signed in</span>
+            : <>
+                {me.buyer
+                  ? <><Link to="/inbox" title="Emails sent to you">{me.buyer}</Link><button type="button" className="text gold" onClick={logout}>Log out</button></>
+                  : <Link to="/login">Log in</Link>}
+                <Link to="/cart" className="cart-link">Cart (<span key={count} className="bump">{count}</span>)</Link>
+              </>}
         </div>
       </div>
-      <Weave done={120} total={120} />
     </header>
   )
 }
 
-const NotFound = () => <main className="page narrow"><h1>Không có trang này</h1><p><Link to="/">Về cửa hàng</Link></p></main>
+function Footer({ merchant }) {
+  const { config } = useStore()
+  return (
+    <footer className="foot">
+      <div className="foot-in">
+        <div><Brand merchant={merchant} /><p>Vietnamese handicrafts with ETH checkout. Coursework demo – not a real shop.</p></div>
+        <div><h2>Pages</h2><Link to="/">Shop</Link><Link to="/orders">My orders</Link><Link to="/inbox">Emails (demo inbox)</Link><Link to="/merchant">Merchant console</Link></div>
+        <div><h2>Official support</h2><p>Telegram channel listed on this site only.</p><p><strong>Staff never ask for seed phrase, private key or OTP.</strong></p></div>
+        <div><h2>Network</h2><p>Ethereum<br />(demo: Hardhat Local, chainId {config.chainId})</p><p>ETH here has no real value. Data resets when the server restarts.</p></div>
+      </div>
+      <p className="legal">Crypto Payment Gateway with a Dynamic HD Wallet · Group 2, Topic 1 · Mộc Lam Craft is a demo store for a university project</p>
+    </footer>
+  )
+}
+
+const NotFound = () => <main className="page"><section className="card"><h1>Page not found</h1><p><Link to="/">Back to shop</Link></p></section></main>
 
 export default function App() {
   const { pathname } = useLocation()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   const buyer = (page) => <RequireBuyer>{page}</RequireBuyer>
   const merchant = (page) => <RequireMerchant>{page}</RequireMerchant>
+  const staff = pathname.startsWith('/merchant')
+  const login = pathname === '/login'
   return <>
-    <Header />
+    {!login && <Header merchant={staff} />}
     <Routes>
       <Route path="/" element={<Shop />} />
-      <Route path="/gio-hang" element={<Cart />} />
-      <Route path="/dang-nhap" element={<Login key="buyer" role="buyer" />} />
-      <Route path="/xac-nhan" element={buyer(<Checkout />)} />
-      <Route path="/don" element={buyer(<Orders />)} />
-      <Route path="/don/:id" element={buyer(<OrderStatus />)} />
-      <Route path="/don/:id/thanh-toan" element={buyer(<Pay />)} />
-      <Route path="/thu" element={buyer(<Inbox />)} />
-      <Route path="/merchant/dang-nhap" element={<Login key="merchant" role="merchant" />} />
+      <Route path="/help" element={<Help />} />
+      <Route path="/cart" element={<Cart />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/checkout" element={buyer(<Checkout />)} />
+      <Route path="/orders" element={buyer(<Orders />)} />
+      <Route path="/orders/:id" element={buyer(<OrderPage />)} />
+      <Route path="/orders/:id/status" element={buyer(<OrderPage />)} />
+      <Route path="/orders/:id/pay" element={buyer(<Pay />)} />
+      <Route path="/inbox" element={buyer(<Inbox />)} />
+      <Route path="/merchant/login" element={<MerchantLogin />} />
       <Route path="/merchant" element={merchant(<Dashboard />)} />
-      <Route path="/merchant/giao-dich" element={merchant(<Transactions />)} />
-      <Route path="/merchant/khoan" element={merchant(<Cases />)} />
-      <Route path="/merchant/khoan/:id" element={merchant(<CaseDetail />)} />
+      <Route path="/merchant/transactions" element={merchant(<Transactions />)} />
+      <Route path="/merchant/cases" element={merchant(<Cases />)} />
+      <Route path="/merchant/cases/:id" element={merchant(<CaseDetail />)} />
       <Route path="*" element={<NotFound />} />
     </Routes>
-    <footer className="foot">
-      <p>Crypto Payment Gateway with a Dynamic HD Wallet. Bản demo của Nhóm 2, đề tài 1: cổng thanh toán ETH và ví HD. Mạng thử Hardhat, ETH không có giá trị thật, dữ liệu xóa khi máy chủ khởi động lại.</p>
-    </footer>
+    {!login && <Footer merchant={staff} />}
   </>
 }

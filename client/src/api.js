@@ -9,10 +9,10 @@ export async function api(path, body) {
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw Object.assign(new Error('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.'), { status: 0 })
+    throw Object.assign(new Error('Cannot reach the server. Check your connection and try again.'), { status: 0 })
   }
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw Object.assign(new Error(data.error || 'Máy chủ chưa sẵn sàng. Thử lại sau ít giây.'), { status: res.status })
+  if (!res.ok) throw Object.assign(new Error(data.error || 'The server is not ready. Try again in a few seconds.'), { status: res.status })
   return data
 }
 
