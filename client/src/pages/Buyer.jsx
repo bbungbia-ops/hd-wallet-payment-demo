@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, useAction, usePoll } from '../api.js'
 import { DemoTools } from '../DemoTools.jsx'
 import { BUYER_TURN, CASE_NAME, SOURCE, block, caseId, dayTime, ethFull, hms, mmss, usd, zone } from '../format.js'
+import { telegramName } from '../format.js'
 import { useCount } from '../motion.js'
 import { useStore } from '../store.jsx'
 import { Address, Ago, Badge, Bar, CaseBadge, CopyButton, ErrorLine, Hash, Loading, Note, Row, Steps, Tabs, Tag, useNow } from '../ui.jsx'
@@ -19,7 +20,7 @@ function useCountdown(order, at) {
   return order ? Math.max(0, Math.ceil(order.expires_at - order.server_time - (now - at) / 1000)) : 0
 }
 
-const Safety = () => <Note tone="green"><b>We never ask for your seed phrase, private key, password or OTP.</b> Support is only via the Telegram channel listed on this site.</Note>
+const Safety = () => <Note tone="green"><b>We never ask for your seed phrase, private key, password or OTP.</b> Support is only via the Telegram contact listed on this site.</Note>
 
 export function Pay() {
   const { id } = useParams()
@@ -63,7 +64,7 @@ export function Pay() {
             <div>
               <h2 className="label">Send exactly</h2>
               <p className="amount"><span className="mono">{ethFull(order.amount_eth_wei)}</span> <b>ETH</b> <CopyButton value={ethFull(order.amount_eth_wei)} label="Copy ETH amount" /></p>
-              <p className="hint">= {usd(order.total_usd_cents)} at <b>1 ETH = {usd(order.exchange_rate_usd_cents)}</b> · rate source {order.rate_source === 'API' ? <Tag tone="green">API · CoinGecko</Tag> : <Tag tone="amber">FALLBACK · demo</Tag>} · locked {hms(order.created_at)}</p>
+              <p className="hint">= {usd(order.total_usd_cents)} at <b>1 ETH = {usd(order.exchange_rate_usd_cents)}</b> · rate source {order.rate_source === 'API' ? <Tag tone="green">API · {order.rate_provider}</Tag> : <Tag tone="amber">FALLBACK · demo</Tag>} · locked {hms(order.created_at)}</p>
               <h2 className="label">To this address (only for order #{order.order_id})</h2>
               <Address value={order.address} />
               <p className="hint">Network: <b>Ethereum – Hardhat Local, chainId {config.chainId}</b> (demo). Send ETH only, on this network only. Derived from the HD wallet at <code>{order.path}</code>.</p>
@@ -225,7 +226,7 @@ function CaseAction({ order, kase, setOrder }) {
       <li><b>Cancel</b> – full refund</li>
       <li><b>Change product</b> – full refund, then a new order</li>
     </ul>
-    {config.telegramUrl ? <a className="button blue" href={config.telegramUrl} target="_blank" rel="noreferrer">Open Telegram</a> : <Note>The demo has no Telegram channel yet, so the Merchant records your choice in the console.</Note>}
+    {config.telegramUrl ? <a className="button blue" href={config.telegramUrl} target="_blank" rel="noreferrer">Message {telegramName(config.telegramUrl)}</a> : <Note>The demo has no Telegram channel yet, so the Merchant records your choice in the console.</Note>}
     <p className="hint">There are no choice buttons here: the Merchant records your choice.</p>
   </>
   if (kase.status === 'REFUNDED') return <>

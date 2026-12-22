@@ -1,7 +1,8 @@
+import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, useAction } from '../api.js'
-import { SOURCE, usd } from '../format.js'
+import { SOURCE, telegramName, usd } from '../format.js'
 import { flyToCart, releasePointer, trackPointer } from '../motion.js'
 import { useStore } from '../store.jsx'
 import { ErrorLine, MotionButton, Note } from '../ui.jsx'
@@ -251,9 +252,12 @@ export function Help() {
     <main className="page cols-2">
       <section className="card">
         <h1>Help · Telegram</h1>
-        <p>Contact us on the official Telegram channel if a payment was late, too low or too high. Always give your order number.</p>
+        <p>Contact us on Telegram if a payment was late, too low or too high. Always give your order number.</p>
         {config.telegramUrl
-          ? <p><a className="button" href={config.telegramUrl} target="_blank" rel="noreferrer">Open Telegram</a></p>
+          ? <div className="telegram">
+              <div className="qr"><QRCodeSVG value={config.telegramUrl} size={148} fgColor="#241812" title="Telegram QR code" /></div>
+              <div><p>Scan the code, or open the chat on this device.</p><a className="button" href={config.telegramUrl} target="_blank" rel="noreferrer">Message {telegramName(config.telegramUrl)}</a></div>
+            </div>
           : <Note>The demo has no Telegram channel yet. The Merchant records the buyer’s choice in the console instead.</Note>}
         <Note tone="green"><b>We never ask for your seed phrase, private key, password or OTP.</b> Refund addresses are only accepted on this site, after you log in.</Note>
       </section>

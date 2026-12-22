@@ -15,7 +15,7 @@ const now = () => Math.floor(Date.now() / 1000)
 export const SOURCES = ['METAMASK_SELF_CUSTODY', 'EXCHANGE', 'OTHER']
 const OPEN_REFUND = ['AWAITING_REFUND_ADDRESS', 'AWAITING_BUYER_CONFIRMATION', 'AWAITING_MERCHANT_VERIFICATION', 'REFUND_IN_PROGRESS']
 
-export function createOrderService({ db, addresses, provider, rates, config }) {
+export function createOrderService({ db, addresses, provider, rates, merchantAlerts, config }) {
   const getOrder = (id) => db.get('SELECT * FROM orders WHERE order_id = ?', id)
   const getCase = (id) => db.get('SELECT * FROM refund_cases WHERE case_id = ?', id)
   const casesOf = (orderId) => db.all('SELECT * FROM refund_cases WHERE order_id = ? ORDER BY case_id', orderId)
@@ -53,6 +53,7 @@ export function createOrderService({ db, addresses, provider, rates, config }) {
       order.order_id, type, stage.status, amount.toString(), stage.address, stage.addressStatus, now(),
     )
     const caseId = Number(lastInsertRowid)
+    merchantAlerts.caseOpened(order, type, amount)
     for (const tx of txs) db.run('UPDATE transactions SET case_id = ? WHERE tx_id = ? AND case_id IS NULL', caseId, tx.tx_id)
     return caseId
   }
@@ -150,7 +151,9 @@ export function createOrderService({ db, addresses, provider, rates, config }) {
     const order = getOrder(orderId)
     if (!['CONFIRMING', 'OVERPAID', 'LATE_CONFIRMING'].includes(order.status)) return
     const confirmed = sum(liveTxs(orderId).filter((tx) => tx.chain_status === 'CONFIRMED'))
-    if (confirmed >= BigInt(order.amount_eth_wei)) setStatus(orderId, 'COMPLETED')
+    if (confirmed < BigInt(order.amount_eth_wei)) return
+    setStatus(orderId, 'COMPLETED')
+    merchantAlerts.paid(order)
   }
 
   // Số dư on-chain phải bằng tiền đã ghi nhận trừ tiền đã hoàn. Phần dư ra là tiền đến qua contract.
@@ -190,8 +193,8 @@ export function createOrderService({ db, addresses, provider, rates, config }) {
       const createdAt = now()
       const orderId = Number(
         db.run(
-          'INSERT INTO orders (order_id, customer_id, total_usd_cents, exchange_rate_usd_cents, rate_source, amount_eth_wei, payment_source_type, created_at, expires_at) VALUES ((SELECT COALESCE(MAX(order_id), 1000) + 1 FROM orders), ?, ?, ?, ?, ?, ?, ?, ?)',
-          customerId, total, rate.cents, rate.source, centsToWei(total, rate.cents).toString(), sourceType, createdAt, createdAt + config.paymentWindowSec,
+          'INSERT INTO orders (order_id, customer_id, total_usd_cents, exchange_rate_usd_cents, rate_source, rate_provider, amount_eth_wei, payment_source_type, created_at, expires_at) VALUES ((SELECT COALESCE(MAX(order_id), 1000) + 1 FROM orders), ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          customerId, total, rate.cents, rate.source, rate.provider, centsToWei(total, rate.cents).toString(), sourceType, createdAt, createdAt + config.paymentWindowSec,
         ).lastInsertRowid,
       )
       for (const { product, quantity } of lines) {

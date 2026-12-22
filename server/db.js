@@ -35,6 +35,7 @@ CREATE TABLE orders (
   total_usd_cents INTEGER NOT NULL CHECK (total_usd_cents > 0),
   exchange_rate_usd_cents INTEGER NOT NULL CHECK (exchange_rate_usd_cents > 0),
   rate_source TEXT NOT NULL CHECK (rate_source IN ('API','FALLBACK')),
+  rate_provider TEXT, -- tên nguồn giá, NULL khi dùng tỷ giá dự phòng
   amount_eth_wei TEXT NOT NULL CHECK (amount_eth_wei <> '' AND amount_eth_wei NOT GLOB '*[^0-9]*'),
   payment_source_type TEXT NOT NULL CHECK (payment_source_type IN ('METAMASK_SELF_CUSTODY','EXCHANGE','OTHER')),
   created_at INTEGER NOT NULL,

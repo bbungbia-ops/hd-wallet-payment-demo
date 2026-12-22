@@ -60,3 +60,5 @@ export const LATE_CHOICE = {
   CHANGE_PRODUCT: 'CHANGE_PRODUCT – full refund, then a new order',
 }
 export const BUYER_TURN = ['AWAITING_CONTACT', 'AWAITING_REFUND_ADDRESS', 'AWAITING_BUYER_CONFIRMATION']
+
+export const telegramName = (url) => '@' + url.split('/').at(-1)

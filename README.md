@@ -34,6 +34,17 @@ Giao diện viết bằng tiếng Anh như hình W0 đến W9 trong báo cáo. K
 
 Bấm **Pay with MetaMask**, trang tự thêm mạng demo và cho nạp 5 ETH thử. Mỗi lần máy chủ khởi động lại, chuỗi được tạo mới: nếu MetaMask báo sai nonce, vào Settings, Advanced, Clear activity tab data.
 
+## Bot Telegram báo tin cho chủ shop
+
+Bot nhắn khi một đơn đã thanh toán xong, và khi có khoản cần xử lý (thiếu, dư, muộn, qua hợp đồng).
+
+1. Trong Telegram, mở `@BotFather`, gửi `/newbot`, đặt tên và chép token.
+2. Trên Render, mở service, mục Environment, thêm `TELEGRAM_BOT_TOKEN` rồi lưu để máy chủ khởi động lại.
+3. Mở bot vừa tạo, bấm Start. Bot trả lời chat id.
+4. Thêm `TELEGRAM_CHAT_ID` với số đó rồi lưu.
+
+Token chỉ để trên Render, không đưa vào mã nguồn.
+
 ## Cấu trúc
 
 | Tệp | Việc |
@@ -43,6 +54,7 @@ Bấm **Pay with MetaMask**, trang tự thêm mạng demo và cho nạp 5 ETH th
 | `server/watcher.js` | Payment Watcher: reorg, quét block, xác nhận, hết hạn, so số dư |
 | `server/orders.js` | Quy tắc đơn hàng, đối soát, hoàn tiền, năm ô tiền |
 | `server/db.js` | 10 bảng SQLite theo chương 7 của báo cáo |
+| `server/rate.js`, `server/telegram.js` | Tỷ giá ETH từ các nguồn công khai, bot báo tin |
 | `server/app.js` | API, công cụ demo, cổng RPC cho MetaMask |
 | `client/` | Giao diện React, màn hình W0 đến W9 |
 
@@ -53,8 +65,10 @@ Bấm **Pay with MetaMask**, trang tự thêm mạng demo và cho nạp 5 ETH th
 | `REQUIRED_CONFIRMATIONS` | 40 | Số block xác nhận |
 | `WATCHER_INTERVAL_MS` | 10000 | Chu kỳ quét |
 | `BLOCK_TIME_MS` | 1000 | Thời gian tạo block |
-| `FALLBACK_RATE_USD_CENTS` | 350000 | Tỷ giá dự phòng khi CoinGecko lỗi |
-| `TELEGRAM_URL` | trống | Link kênh Telegram của Shop |
+| `FALLBACK_RATE_USD_CENTS` | 350000 | Tỷ giá dự phòng khi cả Coinbase, Kraken và CoinGecko đều lỗi |
+| `TELEGRAM_URL` | trống | Link Telegram hỗ trợ khách, dạng `https://t.me/ten` |
+| `TELEGRAM_BOT_TOKEN` | trống | Token của bot báo tin cho chủ shop |
+| `TELEGRAM_CHAT_ID` | trống | Nơi bot gửi tin. Nhắn bot một câu khi chưa có biến này, bot trả lời số cần điền |
 | `MASTER_MNEMONIC` | sinh ngẫu nhiên | Mnemonic của ví ký. Không dùng ví thật |
 | `MERCHANT_EMAIL`, `MERCHANT_PASSWORD` | tài khoản demo | Đổi nếu không muốn ai cũng vào được trang người bán |
 

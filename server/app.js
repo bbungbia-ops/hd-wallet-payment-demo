@@ -66,7 +66,7 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
     const rate = await rates.get()
     res.json({
       chainId: config.chainId, required: config.requiredConfirmations, windowSec: config.paymentWindowSec,
-      watcherSec: config.watcherIntervalMs / 1000, telegramUrl: config.telegramUrl, rate: { cents: rate.cents, source: rate.source },
+      watcherSec: config.watcherIntervalMs / 1000, telegramUrl: config.telegramUrl, rate: { cents: rate.cents, source: rate.source, provider: rate.provider },
       demoBuyer: { email: config.buyerEmail, password: config.buyerPassword },
       demoMerchant: process.env.MERCHANT_PASSWORD ? null : { email: config.merchantEmail, password: config.merchantPassword },
     })

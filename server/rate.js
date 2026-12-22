@@ -1,22 +1,30 @@
-const URL = 'https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd'
+// Nguồn giá công khai, không cần API key. Hỏi lần lượt, nguồn nào trả lời đúng thì dùng.
+const SOURCES = [
+  ['Coinbase', 'https://api.coinbase.com/v2/prices/ETH-USD/spot', (b) => b.data.amount],
+  ['Kraken', 'https://api.kraken.com/0/public/Ticker?pair=ETHUSD', (b) => Object.values(b.result)[0].c[0]],
+  // Gói không key của CoinGecko hay trả HTTP 429 cho máy chủ dùng chung IP như Render nên để cuối.
+  ['CoinGecko', 'https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd', (b) => b.ethereum.usd],
+]
 
 export function createRateService({ fallbackRateCents, rateCacheMs, fetchImpl = fetch }) {
-  let last = null // { cents, source, at }
+  let last = null // { cents, source, provider, at }
   let pending = null
 
   async function refresh() {
-    try {
-      const response = await fetchImpl(URL, { signal: AbortSignal.timeout(3000) })
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      const usd = (await response.json())?.ethereum?.usd
-      const cents = Math.round(usd * 100)
-      if (!Number.isSafeInteger(cents) || cents <= 0) throw new Error('Tỷ giá trả về không hợp lệ')
-      last = { cents, source: 'API', at: Date.now() }
-    } catch (error) {
-      console.warn('Không lấy được tỷ giá CoinGecko, dùng tỷ giá dự phòng:', error.message)
-      last = { cents: fallbackRateCents, source: 'FALLBACK', at: Date.now() }
+    for (const [provider, url, read] of SOURCES) {
+      try {
+        const response = await fetchImpl(url, { signal: AbortSignal.timeout(3000) })
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        const cents = Math.round(Number(read(await response.json())) * 100)
+        if (!Number.isSafeInteger(cents) || cents <= 0) throw new Error('giá trả về không hợp lệ')
+        if (last?.provider !== provider) console.log(`Tỷ giá lấy từ ${provider}: 1 ETH = ${cents / 100} USD`)
+        return (last = { cents, source: 'API', provider, at: Date.now() })
+      } catch (error) {
+        console.warn(`Không lấy được tỷ giá từ ${provider}: ${error.message}`)
+      }
     }
-    return last
+    console.warn('Mọi nguồn tỷ giá đều lỗi, dùng tỷ giá dự phòng.')
+    return (last = { cents: fallbackRateCents, source: 'FALLBACK', provider: null, at: Date.now() })
   }
 
   return {

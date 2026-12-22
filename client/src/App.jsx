@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from './api.js'
 import { RequireBuyer, RequireMerchant, useStore } from './store.jsx'
+import { telegramName } from './format.js'
 import { MotionButton } from './ui.jsx'
 import { Cart, Checkout, Help, Login, Shop } from './pages/Shop.jsx'
 import { Inbox, Orders, OrderPage, Pay } from './pages/Buyer.jsx'
@@ -73,7 +74,7 @@ function Footer({ merchant }) {
       <div className="foot-in">
         <div><Brand merchant={merchant} /><p>Vietnamese handicrafts with ETH checkout. Coursework demo – not a real shop.</p></div>
         <div><h2>Pages</h2><Link to="/">Shop</Link><Link to="/orders">My orders</Link><Link to="/inbox">Emails (demo inbox)</Link><Link to="/merchant">Merchant console</Link></div>
-        <div><h2>Official support</h2><p>Telegram channel listed on this site only.</p><p><strong>Staff never ask for seed phrase, private key or OTP.</strong></p></div>
+        <div><h2>Official support</h2><p>{config.telegramUrl ? <>Telegram: <a href={config.telegramUrl} target="_blank" rel="noreferrer">{telegramName(config.telegramUrl)}</a>. No other account.</> : 'Telegram contact listed on this site only.'}</p><p><strong>Staff never ask for seed phrase, private key or OTP.</strong></p></div>
         <div><h2>Network</h2><p>Ethereum<br />(demo: Hardhat Local, chainId {config.chainId})</p><p>ETH here has no real value. Data resets when the server restarts.</p><MotionButton /></div>
       </div>
       <p className="legal">Crypto Payment Gateway with a Dynamic HD Wallet · Group 2, Topic 1 · Mộc Lam Craft is a demo store for a university project</p>
