@@ -237,8 +237,10 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
 
   if (existsSync(DIST)) {
     app.use('/assets', express.static(DIST + '/assets', { immutable: true, maxAge: '1y', fallthrough: false }))
-    app.use(express.static(DIST))
-    app.get('/{*path}', (req, res) => res.sendFile(DIST + '/index.html'))
+    // Trang HTML luôn hỏi lại máy chủ để không ai còn thấy bản cũ sau khi cập nhật.
+    const fresh = { setHeaders: (res, path) => path.endsWith('.html') && res.set('Cache-Control', 'no-cache') }
+    app.use(express.static(DIST, fresh))
+    app.get('/{*path}', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(DIST + '/index.html', { cacheControl: false }))
   }
 
   app.use((error, req, res, next) => {

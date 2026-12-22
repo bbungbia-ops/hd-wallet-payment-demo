@@ -1,17 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
-// Chuyển động bật theo cài đặt của máy; người xem đổi được bằng nút ở cuối trang.
+// Chuyển động bật sẵn, kể cả khi máy đã tắt hiệu ứng (Windows hay tắt để chạy nhẹ):
+// chủ trang muốn người xem thấy nó. Nút tắt nằm ngay trang chủ và ở cuối mọi trang.
 const root = document.documentElement
-const saved = localStorage.getItem('motion')
-root.dataset.motion = saved ?? (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on')
+const saved = localStorage.getItem('animations')
+root.dataset.motion = saved ?? 'on'
 
 export const motionOn = () => root.dataset.motion === 'on'
+const listeners = new Set()
+const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn) }
 export function useMotion() {
-  const [on, setOn] = useState(motionOn)
+  const on = useSyncExternalStore(subscribe, motionOn)
   const toggle = () => {
     root.dataset.motion = on ? 'off' : 'on'
-    localStorage.setItem('motion', root.dataset.motion)
-    setOn(!on)
+    localStorage.setItem('animations', root.dataset.motion)
+    listeners.forEach((fn) => fn())
   }
   return [on, toggle]
 }

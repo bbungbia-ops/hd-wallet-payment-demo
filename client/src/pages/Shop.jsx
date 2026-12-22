@@ -4,7 +4,7 @@ import { api, useAction } from '../api.js'
 import { SOURCE, usd } from '../format.js'
 import { flyToCart, releasePointer, trackPointer } from '../motion.js'
 import { useStore } from '../store.jsx'
-import { ErrorLine, Note } from '../ui.jsx'
+import { ErrorLine, MotionButton, Note } from '../ui.jsx'
 
 const VILLAGES = [
   ['Bát Tràng', 'ceramics', 'crackle-vase'], ['Hạ Thái', 'lacquer', 'lacquer-box'], ['Ngũ Xã', 'bronze casting', 'incense-burner'],
@@ -50,6 +50,7 @@ export function Shop() {
           <a className="button gold" href="#products">View products</a>
         </div>
         <div className="arches right">{arch('rattan-basket', 'low')}{arch('blue-vase', 'tall')}</div>
+        <MotionButton />
       </section>
       <ul className="promises">
         <li><Icon d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z" /><div><strong>Rate locked {minutes} min</strong><p>The ETH amount is fixed when your order is created.</p></div></li>
