@@ -79,7 +79,7 @@ function Footer({ merchant }) {
         <div><h2>Official support</h2><p>{config.telegramUrl ? <>Telegram support: <a href={config.telegramUrl} target="_blank" rel="noreferrer">{telegramName(config.telegramUrl)}</a></> : 'Telegram contact listed on this site only.'}</p><p><strong>Staff never ask for seed phrase, private key or OTP.</strong></p></div>
         <div><h2>Network</h2><p>Hardhat Local, chain ID {config.chainId}</p><p>Payments run on this network only. Do not send ETH from Ethereum mainnet.</p><MotionButton /></div>
       </div>
-      <p className="legal">© 2026 Mộc Lam Craft · Crypto Payment Gateway with a Dynamic HD Wallet · Group 2, Topic 1</p>
+      <p className="legal">© 2026 Mộc Lam Craft · Crypto Payment Gateway with a Dynamic HD Wallet · Group 2, Topic 1<br />Photos: Daderot, Bình Giang, Vũ Ngọc Hoánh (Wikimedia Commons), Julie Aagaard (Pexels)</p>
     </footer>
   )
 }

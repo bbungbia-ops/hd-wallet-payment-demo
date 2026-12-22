@@ -68,7 +68,7 @@ Cài đặt: tạo bot bằng `@BotFather`, điền `TELEGRAM_BOT_TOKEN` trên R
 | `server/mailer.js`, `server/emails.js`, `docs/gmail.gs` | Hàng đợi gửi email, nội dung thư, script chạy trên Gmail của shop |
 | `server/support.js` | Nội dung và luồng của bot hỗ trợ khách |
 | `server/app.js` | API, trang Simulator, cổng RPC cho MetaMask |
-| `client/` | Giao diện React, màn hình W0 đến W9 |
+| `client/` | Giao diện React, màn hình W0 đến W9; nguồn ảnh ở `docs/photos.md` |
 
 ## Biến môi trường
 

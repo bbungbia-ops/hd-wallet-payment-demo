@@ -31,18 +31,18 @@ export function Shop() {
   // Gõ ở ô tìm trên thanh đầu trang thì đưa danh sách vào tầm nhìn.
   useEffect(() => { if (q) list.current?.scrollIntoView({ block: 'start' }) }, [!!q])
   const minutes = config.windowSec / 60
-  const arch = (name, size) => <div className={`arch ${size}`}><img src={`/products/${name}.svg`} alt="" />{name === 'incense-burner' && <Smoke />}</div>
+  const arch = (name, size) => <div className={`arch ${size}`}><img src={`/products/${name}.webp`} alt="" />{name === 'incense-burner' && <Smoke />}</div>
   const add = (p) => (e) => {
     setQuantity(p.product_id, (cart[p.product_id] ?? 0) + 1)
     flyToCart(e.currentTarget.closest('li').querySelector('img'))
   }
   const villages = VILLAGES.map(([name, craft, image]) => (
-    <li key={name}><img src={`/products/${image}.svg`} alt="" loading="lazy" /><strong>{name}</strong><span>{craft}</span></li>
+    <li key={name}><img src={`/products/${image}.webp`} alt="" loading="lazy" /><strong>{name}</strong><span>{craft}</span></li>
   ))
   return (
     <main>
       <section className="hero" onPointerMove={trackPointer} onPointerLeave={releasePointer}>
-        <img className="drum" src="/drum.svg" alt="" />
+        <img className="drum" src="/drum.webp" alt="" />
         <div className="arches left">{arch('crackle-vase', 'tall')}{arch('incense-burner', 'low')}</div>
         <div className="hero-text">
           <p className="eyebrow">Handmade in Hanoi craft villages</p>
@@ -75,7 +75,7 @@ export function Shop() {
         <ul className="products">
           {shown.map((p) => (
             <li key={p.product_id} onPointerMove={trackPointer} onPointerLeave={releasePointer}>
-              <div className="photo"><img src={p.image_url} alt="" width="480" height="330" loading="lazy" /></div>
+              <div className="photo"><img src={p.image_url} alt="" width="480" height="480" loading="lazy" /></div>
               <h3>{p.name}</h3>
               <p>{p.description}</p>
               <div className="buy">
@@ -232,7 +232,7 @@ export function Login() {
   return (
     <main className="login">
       <section className="login-side">
-        <img className="drum" src="/drum.svg" alt="" />
+        <img className="drum" src="/drum.webp" alt="" />
         <p className="eyebrow">Mộc Lam Craft · Account</p>
         <h1>Vietnamese heritage, made by hand.</h1>
         <p>Log in to place an order. Your email is the only channel we use to contact you if a payment needs review or a refund.</p>

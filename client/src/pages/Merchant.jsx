@@ -17,7 +17,7 @@ export function MerchantLogin() {
   const field = (name) => ({ value: form[name], onChange: (e) => setForm({ ...form, [name]: e.target.value }) })
   return (
     <main className="staff">
-      <img className="drum" src="/drum.svg" alt="" />
+      <img className="drum" src="/drum.webp" alt="" />
       <div className="staff-text">
         <p className="eyebrow">Staff area</p>
         <h1>Merchant console</h1>

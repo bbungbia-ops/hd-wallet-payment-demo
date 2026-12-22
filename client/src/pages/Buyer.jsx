@@ -312,7 +312,7 @@ export function OrderPage() {
       )) : (
         <div className="cols-status">
           <section className="card">
-            {order.status === 'COMPLETED' && <img className="bloom" src="/drum.svg" alt="" />}
+            {order.status === 'COMPLETED' && <img className="bloom" src="/drum.webp" alt="" />}
             {head}
             <StatusNote order={order} sent={sent} />
             <Confirmations order={order} live={live} error={offline} />
