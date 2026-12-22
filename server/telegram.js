@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto'
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net'
 import { formatEther } from 'ethers'
+
+// Node mặc định bỏ cuộc sau 250 ms cho mỗi địa chỉ IP. Từ Render Singapore tới Telegram ở châu Âu
+// thường lâu hơn thế, nên kết nối lúc được lúc không.
+setDefaultAutoSelectFamilyAttemptTimeout(3000)
 
 const CASES = {
   UNDERPAID: 'trả thiếu, cần hoàn toàn bộ',
@@ -29,7 +34,7 @@ export function createTelegram({ telegramBotToken: token, telegramChatId: chatId
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
       signal: AbortSignal.any([stop.signal, AbortSignal.timeout(timeoutMs)]),
-    })
+    }).catch((error) => { throw new Error(`${method}: ${error.message} (${error.cause?.code ?? error.name})`) })
     const result = await response.json()
     if (!result.ok) throw new Error(`${method}: ${result.error_code} ${result.description}`)
     return result.result
