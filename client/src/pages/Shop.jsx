@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, useAction } from '../api.js'
 import { SOURCE, usd } from '../format.js'
+import { flyToCart, releasePointer, trackPointer } from '../motion.js'
 import { useStore } from '../store.jsx'
 import { ErrorLine, Note } from '../ui.jsx'
 
@@ -12,6 +13,12 @@ const VILLAGES = [
 ]
 // Gõ "bat trang" vẫn tìm ra "Bát Tràng".
 const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
+// Khói bay lên từ nắp lư hương.
+const Smoke = () => (
+  <svg className="smoke" viewBox="0 0 100 160" aria-hidden="true">
+    <path d="M50 158c-16-22 14-36 0-60s-14-34 2-58" /><path d="M48 158c16-24-12-38 4-62s8-36-6-54" /><path d="M52 158c-10-26 12-40-2-64s-6-32 6-50" />
+  </svg>
+)
 const Icon = ({ d }) => <span className="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg></span>
 
 export function Shop() {
@@ -23,19 +30,26 @@ export function Shop() {
   // Gõ ở ô tìm trên thanh đầu trang thì đưa danh sách vào tầm nhìn.
   useEffect(() => { if (q) list.current?.scrollIntoView({ block: 'start' }) }, [!!q])
   const minutes = config.windowSec / 60
-  const pic = (name, cls) => <img className={cls} src={`/products/${name}.svg`} alt="" />
+  const arch = (name, size) => <div className={`arch ${size}`}><img src={`/products/${name}.svg`} alt="" />{name === 'incense-burner' && <Smoke />}</div>
+  const add = (p) => (e) => {
+    setQuantity(p.product_id, (cart[p.product_id] ?? 0) + 1)
+    flyToCart(e.currentTarget.closest('li').querySelector('img'))
+  }
+  const villages = VILLAGES.map(([name, craft, image]) => (
+    <li key={name}><img src={`/products/${image}.svg`} alt="" loading="lazy" /><strong>{name}</strong><span>{craft}</span></li>
+  ))
   return (
     <main>
-      <section className="hero">
+      <section className="hero" onPointerMove={trackPointer} onPointerLeave={releasePointer}>
         <img className="drum" src="/drum.svg" alt="" />
-        <div className="arches left">{pic('crackle-vase', 'tall')}{pic('incense-burner', 'low')}</div>
+        <div className="arches left">{arch('crackle-vase', 'tall')}{arch('incense-burner', 'low')}</div>
         <div className="hero-text">
           <p className="eyebrow">Handmade in Hanoi craft villages</p>
-          <h1>Heritage<br />made by hand</h1>
+          <h1><span>Heritage</span> <span>made by hand</span></h1>
           <p>Ceramics, bronze, lacquer, mother-of-pearl, silk, embroidery and rattan. Prices are in <b>USD</b>; at checkout you pay in <b>ETH</b> at a rate locked for <b>{minutes} minutes</b>.</p>
           <a className="button gold" href="#products">View products</a>
         </div>
-        <div className="arches right">{pic('rattan-basket', 'low')}{pic('blue-vase', 'tall')}</div>
+        <div className="arches right">{arch('rattan-basket', 'low')}{arch('blue-vase', 'tall')}</div>
       </section>
       <ul className="promises">
         <li><Icon d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z" /><div><strong>Rate locked {minutes} min</strong><p>The ETH amount is fixed when your order is created.</p></div></li>
@@ -58,13 +72,13 @@ export function Shop() {
         {!shown.length && <p>No product matches “{q}”. <button type="button" className="text" onClick={() => setParams({})}>Show all products</button></p>}
         <ul className="products">
           {shown.map((p) => (
-            <li key={p.product_id}>
+            <li key={p.product_id} onPointerMove={trackPointer} onPointerLeave={releasePointer}>
               <div className="photo"><img src={p.image_url} alt="" width="480" height="330" loading="lazy" /></div>
               <h3>{p.name}</h3>
               <p>{p.description}</p>
               <div className="buy">
                 <strong>{usd(p.price_usd_cents)}</strong>
-                <button type="button" className="text" aria-label={`Add ${p.name} to cart`} onClick={() => setQuantity(p.product_id, (cart[p.product_id] ?? 0) + 1)}>
+                <button type="button" className="text" aria-label={`Add ${p.name} to cart`} onClick={add(p)}>
                   {cart[p.product_id] ? `In cart: ${cart[p.product_id]} · add one more` : 'Add to cart'}
                 </button>
               </div>
@@ -74,9 +88,7 @@ export function Shop() {
       </section>
       <section className="villages">
         <div><p className="eyebrow">Seven villages, seven crafts</p><h2>Where our pieces come from</h2></div>
-        <ul>{VILLAGES.map(([name, craft, image]) => (
-          <li key={name}><img src={`/products/${image}.svg`} alt="" loading="lazy" /><strong>{name}</strong><span>{craft}</span></li>
-        ))}</ul>
+        <div className="marquee"><ul>{villages}</ul><ul aria-hidden="true">{villages}</ul></div>
       </section>
     </main>
   )

@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, useAction, usePoll } from '../api.js'
 import { DemoTools } from '../DemoTools.jsx'
 import { BUYER_TURN, CASE_NAME, SOURCE, block, caseId, dayTime, ethFull, hms, mmss, usd, zone } from '../format.js'
+import { useCount } from '../motion.js'
 import { useStore } from '../store.jsx'
 import { Address, Ago, Badge, Bar, CaseBadge, CopyButton, ErrorLine, Hash, Loading, Note, Row, Steps, Tabs, Tag, useNow } from '../ui.jsx'
 import { fund, payWithMetaMask } from '../wallet.js'
@@ -149,11 +150,12 @@ function StatusNote({ order, sent }) {
 }
 
 function Confirmations({ order, live, error }) {
+  const n = live.length ? Math.min(order.required, ...live.map((t) => t.confirmations)) : 0
+  const shown = useCount(n)
   if (!live.length) return null
-  const n = Math.min(order.required, ...live.map((t) => t.confirmations))
   const tone = error || order.scan.last_error ? 'grey' : n >= order.required ? 'green' : order.status.startsWith('LATE') ? 'purple' : 'blue'
   return <>
-    <p className={`count ${tone}`}><strong>{n} / {order.required}</strong> confirmations</p>
+    <p className={`count ${tone}`}><strong>{shown} / {order.required}</strong> confirmations</p>
     <Bar value={n} total={order.required} tone={tone} label="Block confirmations" />
     <p className="hint">{n < order.required ? `${order.required - n} more ${order.required - n === 1 ? 'block' : 'blocks'} needed. About ${Math.round(order.required * 12 / 60)} minutes on Ethereum; about ${order.required} seconds on the Hardhat demo (1 block per second).` : 'The threshold is reached.'} The threshold comes from server settings (REQUIRED_CONFIRMATIONS = {order.required}).</p>
   </>
@@ -307,6 +309,7 @@ export function OrderPage() {
       )) : (
         <div className="cols-status">
           <section className="card">
+            {order.status === 'COMPLETED' && <img className="bloom" src="/drum.svg" alt="" />}
             {head}
             <StatusNote order={order} sent={sent} />
             <Confirmations order={order} live={live} error={offline} />

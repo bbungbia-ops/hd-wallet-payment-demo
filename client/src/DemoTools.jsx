@@ -47,7 +47,7 @@ export function DemoTools({ order, onChange, onSent }) {
     <aside className="demo" aria-labelledby="demo-title">
       <div>
         <h2 id="demo-title">Demo tools</h2>
-        <p>For the presenter: play the buyer’s wallet and the Ethereum network. {chain && <>Chain is at block <b>{block(chain.height)}</b>.</>}</p>
+        <p>For the presenter: play the buyer’s wallet and the Ethereum network. {chain && <>Chain is at block <b key={chain.height} className="tick">{block(chain.height)}</b>.</>}</p>
       </div>
       <div>
         <h3>{exchange ? 'Withdraw from a mock exchange' : `Pay from test wallet ${short(demoWallet(config.chainId).address)}`}</h3>

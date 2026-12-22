@@ -1,0 +1,73 @@
+import { useEffect, useRef, useState } from 'react'
+
+// Chuyển động bật theo cài đặt của máy; người xem đổi được bằng nút ở cuối trang.
+const root = document.documentElement
+const saved = localStorage.getItem('motion')
+root.dataset.motion = saved ?? (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on')
+
+export const motionOn = () => root.dataset.motion === 'on'
+export function useMotion() {
+  const [on, setOn] = useState(motionOn)
+  const toggle = () => {
+    root.dataset.motion = on ? 'off' : 'on'
+    localStorage.setItem('motion', root.dataset.motion)
+    setOn(!on)
+  }
+  return [on, toggle]
+}
+
+// Vị trí chuột trong phần tử, từ -1 đến 1, ghi vào --mx và --my để CSS dịch từng lớp.
+export function trackPointer(e) {
+  if (e.pointerType !== 'mouse' || !motionOn()) return
+  const box = e.currentTarget.getBoundingClientRect()
+  e.currentTarget.style.setProperty('--mx', (((e.clientX - box.left) / box.width) * 2 - 1).toFixed(3))
+  e.currentTarget.style.setProperty('--my', (((e.clientY - box.top) / box.height) * 2 - 1).toFixed(3))
+}
+export function releasePointer(e) {
+  e.currentTarget.style.removeProperty('--mx')
+  e.currentTarget.style.removeProperty('--my')
+}
+
+// Ảnh sản phẩm bay vào nút giỏ hàng.
+export function flyToCart(img) {
+  const cart = document.querySelector('.cart-link')
+  if (!img || !cart || !motionOn()) return
+  const from = img.getBoundingClientRect()
+  const to = cart.getBoundingClientRect()
+  if (to.bottom < 0) return // trên điện thoại, giỏ đã cuộn khỏi màn hình
+  const ghost = img.cloneNode()
+  ghost.className = 'flying'
+  Object.assign(ghost.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` })
+  document.body.append(ghost)
+  const dx = to.left + to.width / 2 - from.left - from.width / 2
+  const dy = to.top + to.height / 2 - from.top - from.height / 2
+  const flight = ghost.animate([
+    { transform: 'none', opacity: 1, borderRadius: '14px' },
+    { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 90}px) scale(0.45) rotate(-8deg)`, opacity: 1, borderRadius: '50%', offset: 0.5 },
+    { transform: `translate(${dx}px, ${dy}px) scale(0.06) rotate(12deg)`, opacity: 0.4, borderRadius: '50%' },
+  ], { duration: 750, easing: 'cubic-bezier(0.45, 0.05, 0.4, 1)' })
+  flight.onfinish = () => ghost.remove()
+  flight.oncancel = () => ghost.remove()
+}
+
+// Số đếm dần tới giá trị mới, cùng nhịp với thanh xác nhận.
+export function useCount(target, ms = 900) {
+  const [shown, setShown] = useState(target)
+  const last = useRef(target)
+  useEffect(() => {
+    const from = last.current
+    if (from === target) return
+    if (!motionOn()) { last.current = target; setShown(target); return }
+    const start = performance.now()
+    let frame
+    const tick = (now) => {
+      const t = Math.min(1, Math.max(0, now - start) / ms)
+      last.current = Math.round(from + (target - from) * (1 - (1 - t) ** 3))
+      setShown(last.current)
+      if (t < 1) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [target, ms])
+  return shown
+}
