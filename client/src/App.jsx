@@ -19,7 +19,7 @@ function Header() {
   return (
     <header className={merchant ? 'top merchant' : 'top'}>
       <div className="bar">
-        <Link to={merchant ? '/merchant' : '/'} className="brand">Chàm{merchant && <span> quản lý</span>}</Link>
+        <Link to={merchant ? '/merchant' : '/'} className="brand">Mộc Lam{merchant && <span> quản lý</span>}</Link>
         <nav aria-label="Chính">
           {merchant ? me.merchant && <>
             <NavLink to="/merchant" end>Tổng quan</NavLink>
@@ -70,7 +70,7 @@ export default function App() {
       <Route path="*" element={<NotFound />} />
     </Routes>
     <footer className="foot">
-      <p>Bản demo của Nhóm 2, đề tài 1: cổng thanh toán ETH và ví HD. Mạng thử Hardhat, ETH không có giá trị thật, dữ liệu xóa khi máy chủ khởi động lại.</p>
+      <p>Crypto Payment Gateway with a Dynamic HD Wallet. Bản demo của Nhóm 2, đề tài 1: cổng thanh toán ETH và ví HD. Mạng thử Hardhat, ETH không có giá trị thật, dữ liệu xóa khi máy chủ khởi động lại.</p>
     </footer>
   </>
 }

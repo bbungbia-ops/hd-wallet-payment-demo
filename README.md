@@ -1,4 +1,4 @@
-# Chàm: demo cổng thanh toán ETH với ví HD
+# Mộc Lam: Crypto Payment Gateway with a Dynamic HD Wallet
 
 Nhóm 2, đề tài 1. Cửa hàng đồ thủ công mỹ nghệ Việt Nam niêm yết giá USD, nhận ETH, mỗi đơn một địa chỉ sinh theo BIP32/39/44 tại `m/44'/60'/0'/0/index`. Đơn chỉ hoàn tất khi giao dịch có đủ 40 block xác nhận.
 

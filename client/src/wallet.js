@@ -47,7 +47,7 @@ export async function payWithMetaMask(order, chainId) {
         if (error.code === 4001) throw error
         await ethereum.request({
           method: 'wallet_addEthereumChain',
-          params: [{ chainId: wanted, chainName: 'Chàm Demo (Hardhat)', rpcUrls: [rpcUrl()], nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 } }],
+          params: [{ chainId: wanted, chainName: 'Mộc Lam Demo (Hardhat)', rpcUrls: [rpcUrl()], nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 } }],
         })
       }
       if ((await ethereum.request({ method: 'eth_chainId' })) !== wanted) fail(`MetaMask đang ở mạng khác. Chuyển sang mạng demo (chainId ${chainId}) rồi thử lại.`)
