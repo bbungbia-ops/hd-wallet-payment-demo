@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { formatEther } from 'ethers'
 
 const CASES = {
@@ -12,13 +13,17 @@ export const paidText = (order) =>
 export const caseText = (order, type, wei) =>
   `⚠️ Đơn #${order.order_id}: ${CASES[type]}\nSố tiền: ${formatEther(wei)} ETH\nXem ở trang người bán, mục Exception cases.`
 
-// Bot báo tin cho chủ shop. Không có token thì không làm gì, và lỗi Telegram không ảnh hưởng tới đơn hàng.
-export function createTelegram({ telegramBotToken: token, telegramChatId: chatId, telegramGapMs = 1100, fetchImpl = fetch }) {
+// Đường nối với Telegram: gửi tin cho chủ shop và chuyển tin của khách cho phần hỗ trợ (support.js).
+// Không có token thì không làm gì. Lỗi Telegram không ảnh hưởng tới đơn hàng.
+export function createTelegram({ telegramBotToken: token, telegramChatId: chatId, siteUrl, telegramGapMs = 1100, fetchImpl = fetch }) {
   const stop = new AbortController()
   const queue = []
   let sending = null
+  let handler = null
+  let username = null
+  const secret = createHash('sha256').update(`webhook:${token}`).digest('hex')
 
-  async function call(method, body, timeoutMs = 10_000) {
+  async function call(method, body = {}, timeoutMs = 10_000) {
     const response = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -26,7 +31,7 @@ export function createTelegram({ telegramBotToken: token, telegramChatId: chatId
       signal: AbortSignal.any([stop.signal, AbortSignal.timeout(timeoutMs)]),
     })
     const result = await response.json()
-    if (!result.ok) throw new Error(`${result.error_code} ${result.description}`)
+    if (!result.ok) throw new Error(`${method}: ${result.error_code} ${result.description}`)
     return result.result
   }
   const pause = (ms) => new Promise((resolve) => {
@@ -43,15 +48,16 @@ export function createTelegram({ telegramBotToken: token, telegramChatId: chatId
     }
   }
 
-  // Có token mà chưa có chat id: ai nhắn bot thì bot trả lời số chat id của chính người đó.
-  async function tellChatIds() {
+  const handle = (update) => Promise.resolve(handler?.(update)).catch((error) => stop.signal.aborted || console.warn('Bot hỗ trợ lỗi:', error.message))
+
+  // Chạy trên máy cá nhân, Telegram không gọi vào được nên phải tự hỏi.
+  async function poll() {
     let offset = 0
     while (!stop.signal.aborted) {
       try {
-        const updates = await call('getUpdates', { offset, timeout: 25, allowed_updates: ['message'] }, 35_000)
-        for (const { update_id: id, message } of updates) {
-          offset = id + 1
-          if (message) await call('sendMessage', { chat_id: message.chat.id, text: `Chat id của bạn là ${message.chat.id}\nĐiền số này vào biến TELEGRAM_CHAT_ID trên Render.` })
+        for (const update of await call('getUpdates', { offset, timeout: 10, allowed_updates: ['message', 'callback_query'] }, 20_000)) {
+          offset = update.update_id + 1
+          await handle(update)
         }
       } catch (error) {
         if (stop.signal.aborted) return
@@ -61,15 +67,47 @@ export function createTelegram({ telegramBotToken: token, telegramChatId: chatId
     }
   }
 
+  async function connect(commands) {
+    for (let wait = 5000; !stop.signal.aborted; wait = Math.min(wait * 2, 300_000)) {
+      try {
+        username = (await call('getMe')).username
+        for (const [language_code, list] of Object.entries(commands)) {
+          await call('setMyCommands', { language_code, commands: list.map(([command, description]) => ({ command, description })) })
+        }
+        if (siteUrl) {
+          // Webhook đánh thức được máy chủ Render đang ngủ, hỏi định kỳ thì không.
+          await call('setWebhook', { url: `${siteUrl}/telegram/webhook`, secret_token: secret, allowed_updates: ['message', 'callback_query'] })
+        } else {
+          await call('deleteWebhook')
+          poll()
+        }
+        console.log(`Bot Telegram @${username} sẵn sàng (${siteUrl ? 'webhook' : 'hỏi định kỳ'}), ${chatId ? 'có' : 'chưa có'} chat id của chủ shop`)
+        return
+      } catch (error) {
+        if (stop.signal.aborted) return
+        console.warn('Chưa nối được bot Telegram:', error.message)
+        await pause(wait)
+      }
+    }
+  }
+
   return {
-    start() {
-      if (token && !chatId) tellChatIds()
+    call,
+    secret,
+    handle,
+    hasOwner: Boolean(chatId),
+    url: () => (username ? `https://t.me/${username}` : null),
+    start(onUpdate, commands) {
+      if (!token) return
+      handler = onUpdate
+      connect(commands)
     },
     send(text) {
       // Trang demo mở cho mọi người, nên bỏ bớt khi có quá nhiều tin chờ gửi.
-      if (!token || !chatId || queue.length >= 20) return
+      if (!token || !chatId || queue.length >= 20) return false
       queue.push(text)
       sending ??= drain().finally(() => (sending = null))
+      return true
     },
     async stop() {
       stop.abort()

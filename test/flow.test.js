@@ -242,6 +242,13 @@ test('100 đơn cùng lúc nhận 100 địa chỉ khác nhau', async () => {
   assert.equal(app.signer.walletAt(rows.at(-1).derivation_index).address, rows.at(-1).address)
 })
 
+test('webhook Telegram: chỉ nhận khi có đúng khóa bí mật', async () => {
+  const post = (key) => fetch(base + '/telegram/webhook', { method: 'POST', headers: { 'content-type': 'application/json', ...(key && { 'x-telegram-bot-api-secret-token': key }) }, body: '{}' })
+  assert.equal((await post()).status, 403)
+  assert.equal((await post('sai')).status, 403)
+  assert.equal((await post(app.telegram.secret)).status, 200)
+})
+
 test('phân quyền và RPC công khai', async () => {
   const stranger = client()
   assert.equal((await stranger('/merchant/dashboard')).status, 401)

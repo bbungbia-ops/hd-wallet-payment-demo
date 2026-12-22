@@ -14,6 +14,7 @@ export const config = {
   paymentWindowSec: 900, // khớp ràng buộc CHECK expires_at = created_at + 900
   fallbackRateCents: int('FALLBACK_RATE_USD_CENTS', 350_000),
   rateCacheMs: int('RATE_CACHE_MS', 60_000),
+  siteUrl: (process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, ''), // Render tự đặt
   telegramUrl: process.env.TELEGRAM_URL || '',
   telegramBotToken: (process.env.TELEGRAM_BOT_TOKEN || '').trim(),
   telegramChatId: (process.env.TELEGRAM_CHAT_ID || '').trim(),

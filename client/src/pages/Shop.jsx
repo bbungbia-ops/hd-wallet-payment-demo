@@ -247,18 +247,26 @@ export function Login() {
 }
 
 export function Help() {
-  const { config } = useStore()
+  const { config, me } = useStore()
+  const [link, setLink] = useState(null)
+  // Đã đăng nhập thì bot nhận ra khách và cho xem đơn của họ.
+  useEffect(() => {
+    if (me.buyer) api('/support-link').then((r) => setLink(r.url), () => {})
+    else setLink(null)
+  }, [me.buyer])
+  const url = link ?? config.telegramUrl
   return (
     <main className="page cols-2">
       <section className="card">
         <h1>Help · Telegram</h1>
-        <p>Contact us on Telegram if a payment was late, too low or too high. Always give your order number.</p>
-        {config.telegramUrl
+        <p>Our support bot answers questions about paying, late or wrong amounts and refunds, and shows the status of your orders. If it cannot solve your problem, it connects you to a person.</p>
+        {url
           ? <div className="telegram">
-              <div className="qr"><QRCodeSVG value={config.telegramUrl} size={148} fgColor="#241812" title="Telegram QR code" /></div>
-              <div><p>Scan the code, or open the chat on this device.</p><a className="button" href={config.telegramUrl} target="_blank" rel="noreferrer">Message {telegramName(config.telegramUrl)}</a></div>
+              <div className="qr"><QRCodeSVG value={url} size={148} fgColor="#241812" title="Telegram QR code" /></div>
+              <div><p>Scan the code, or open the chat on this device.</p><a className="button" href={url} target="_blank" rel="noreferrer">Message {telegramName(config.telegramUrl)}</a>
+                <p className="hint">{me.buyer ? 'This link is yours only and works for one hour. Do not share it.' : <><Link to="/login" state={{ from: '/help' }}>Log in</Link> first if you want the bot to show your orders.</>}</p></div>
             </div>
-          : <Note>The demo has no Telegram channel yet. The Merchant records the buyer’s choice in the console instead.</Note>}
+          : <Note>The demo has no Telegram support yet. The Merchant records the buyer’s choice in the console instead.</Note>}
         <Note tone="green"><b>We never ask for your seed phrase, private key, password or OTP.</b> Refund addresses are only accepted on this site, after you log in.</Note>
       </section>
       <section className="card">

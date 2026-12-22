@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
@@ -27,7 +28,7 @@ function rateLimit(max, windowMs = 60_000) {
   }
 }
 
-export function createApp({ db, chain, signer, addresses, orders, watcher, rates, config }) {
+export function createApp({ db, chain, signer, addresses, orders, watcher, rates, telegram, support, config }) {
   const app = express()
   app.disable('x-powered-by')
   app.set('trust proxy', 1)
@@ -36,6 +37,15 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
     next()
   })
   app.use(express.json({ limit: '200kb' }))
+
+  // Telegram gọi vào đây; khóa bí mật chứng minh đúng là Telegram gọi.
+  app.post('/telegram/webhook', (req, res) => {
+    const given = Buffer.from(req.get('x-telegram-bot-api-secret-token') ?? '')
+    const expected = Buffer.from(telegram.secret)
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) return res.sendStatus(403)
+    res.sendStatus(200)
+    telegram.handle(req.body)
+  })
 
   const auth = createAuth({ db, config })
   const buyer = auth.require('buyer')
@@ -60,19 +70,22 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
     transactions: view.transactions.map((tx) => ({ ...tx, reorgs: watcher.reorgCount(tx.tx_hash) })),
   })
 
+  const buyerView = (order) => ({ ...withReorgs(orders.view(order)), support_url: support.linkFor(order.customer_id, order.order_id) })
+
   // Chung
   api.get('/health', (req, res) => res.json({ ok: true }))
   api.get('/config', async (req, res) => {
     const rate = await rates.get()
     res.json({
       chainId: config.chainId, required: config.requiredConfirmations, windowSec: config.paymentWindowSec,
-      watcherSec: config.watcherIntervalMs / 1000, telegramUrl: config.telegramUrl, rate: { cents: rate.cents, source: rate.source, provider: rate.provider },
+      watcherSec: config.watcherIntervalMs / 1000, telegramUrl: support.url(), rate: { cents: rate.cents, source: rate.source, provider: rate.provider },
       demoBuyer: { email: config.buyerEmail, password: config.buyerPassword },
       demoMerchant: process.env.MERCHANT_PASSWORD ? null : { email: config.merchantEmail, password: config.merchantPassword },
     })
   })
   api.get('/products', (req, res) => res.json(db.all('SELECT * FROM products ORDER BY product_id')))
   api.get('/me', auth.me)
+  api.get('/support-link', buyer, (req, res) => res.json({ url: support.linkFor(req.customerId) }))
   const authLimit = rateLimit(20)
   api.post('/register', authLimit, auth.register)
   api.post('/login', authLimit, auth.login('buyer'))
@@ -95,11 +108,11 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
     const orderId = await orders.createOrder(req.customerId, req.body?.items, req.body?.sourceType)
     res.status(201).json({ orderId })
   })
-  api.get('/orders/:id', buyer, (req, res) => res.json(withReorgs(orders.view(ownOrder(req)))))
+  api.get('/orders/:id', buyer, (req, res) => res.json(buyerView(ownOrder(req))))
   api.post('/orders/:id/cases/:caseId/address', buyer, (req, res) => {
     const order = ownOrder(req)
     orders.submitRefundAddress(order, id(req.params.caseId), req.body?.address, req.body?.confirmed)
-    res.json(withReorgs(orders.view(order)))
+    res.json(buyerView(order))
   })
   api.get('/emails', buyer, (req, res) => {
     const rows = db.all('SELECT n.* FROM email_notifications n JOIN orders o USING (order_id) WHERE o.customer_id = ? ORDER BY notification_id DESC LIMIT 100', req.customerId)

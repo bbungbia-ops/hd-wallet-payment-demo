@@ -4,7 +4,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, useAction, usePoll } from '../api.js'
 import { DemoTools } from '../DemoTools.jsx'
 import { BUYER_TURN, CASE_NAME, SOURCE, block, caseId, dayTime, ethFull, hms, mmss, usd, zone } from '../format.js'
-import { telegramName } from '../format.js'
 import { useCount } from '../motion.js'
 import { useStore } from '../store.jsx'
 import { Address, Ago, Badge, Bar, CaseBadge, CopyButton, ErrorLine, Hash, Loading, Note, Row, Steps, Tabs, Tag, useNow } from '../ui.jsx'
@@ -20,7 +19,7 @@ function useCountdown(order, at) {
   return order ? Math.max(0, Math.ceil(order.expires_at - order.server_time - (now - at) / 1000)) : 0
 }
 
-const Safety = () => <Note tone="green"><b>We never ask for your seed phrase, private key, password or OTP.</b> Support is only via the Telegram contact listed on this site.</Note>
+const Safety = () => <Note tone="green"><b>We never ask for your seed phrase, private key, password or OTP.</b> Support is only via the Telegram link on this site.</Note>
 
 export function Pay() {
   const { id } = useParams()
@@ -102,6 +101,7 @@ export function Pay() {
             <li>Paying from: <b>{SOURCE[order.payment_source_type][2]}</b> (chosen at checkout).</li>
           </ul>
           <Safety />
+          <HelpButton order={order} />
         </aside>
       </div>
     </main>
@@ -215,6 +215,8 @@ function RefundForm({ order, kase, setOrder }) {
   )
 }
 
+const HelpButton = ({ order, main }) => order.support_url && <a className={`button ${main ? 'blue' : 'ghost small'}`} href={order.support_url} target="_blank" rel="noreferrer">Get help on Telegram</a>
+
 function CaseAction({ order, kase, setOrder }) {
   const { config } = useStore()
   const manual = kase.status === 'NEEDS_REVIEW' && kase.case_type === 'BALANCE_MISMATCH'
@@ -226,8 +228,8 @@ function CaseAction({ order, kase, setOrder }) {
       <li><b>Cancel</b> – full refund</li>
       <li><b>Change product</b> – full refund, then a new order</li>
     </ul>
-    {config.telegramUrl ? <a className="button blue" href={config.telegramUrl} target="_blank" rel="noreferrer">Message {telegramName(config.telegramUrl)}</a> : <Note>The demo has no Telegram channel yet, so the Merchant records your choice in the console.</Note>}
-    <p className="hint">There are no choice buttons here: the Merchant records your choice.</p>
+    {config.telegramUrl ? <HelpButton order={order} main /> : <Note>The demo has no Telegram channel yet, so the Merchant records your choice in the console.</Note>}
+    <p className="hint">Our Telegram bot opens on this order and passes your choice to the Merchant, who records the decision.</p>
   </>
   if (kase.status === 'REFUNDED') return <>
     <h2 className="label">Refund sent</h2>
@@ -302,6 +304,7 @@ export function OrderPage() {
             </dl>
             {newOrder}
             <Safety />
+            <HelpButton order={order} />
             {updated}
           </section> : <section className="card"><h2>Another case on order #{order.order_id}</h2><p>{CASE_NAME[kase.case_type]}, <Eth wei={kase.amount_wei} /></p></section>}
           <section className={pick(kase) ? 'card focus' : 'card'}><CaseAction order={order} kase={kase} setOrder={setData} /></section>
@@ -332,6 +335,7 @@ export function OrderPage() {
             ))}
             {!order.transactions.length && <p>No transaction to <Hash value={order.address} /> yet.</p>}
             {updated}
+            <HelpButton order={order} />
             <p className="hint">You can close this page; the order stays in <Link to="/orders">My orders</Link>. We email you only if something needs your action.</p>
           </section>
         </div>
