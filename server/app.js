@@ -24,8 +24,8 @@ function rateLimit(max, windowMs = 60_000) {
   const hits = new Map()
   setInterval(() => hits.clear(), windowMs).unref()
   return (req, res, next) => {
-    const n = (hits.get(req.ip) ?? 0) + 1
-    hits.set(req.ip, n)
+    const n = (hits.get(req.clientIp) ?? 0) + 1
+    hits.set(req.clientIp, n)
     if (n > max) throw new ApiError(429, 'Too many requests. Wait a minute, then try again.')
     next()
   }
@@ -36,6 +36,9 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
   app.disable('x-powered-by')
   app.set('trust proxy', 1)
   app.use((req, res, next) => {
+    // Trên Render, req.ip là máy trung gian, đổi liên tục. Cloudflare đứng trước Render luôn tự ghi đè
+    // CF-Connecting-IP nên khách không giả được; chạy nơi khác thì không tin tiêu đề này.
+    req.clientIp = (config.siteUrl && req.get('cf-connecting-ip')) || req.ip
     res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': CSP })
     if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000')
     next()

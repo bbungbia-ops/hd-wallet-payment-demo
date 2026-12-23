@@ -145,7 +145,7 @@ export function createAuth({ db, mailer, config }) {
     login: (role) => async (req, res) => {
       const email = cleanEmail(req.body?.email)
       const password = String(req.body?.password ?? '')
-      const key = `${role}:${email}:${req.ip}`
+      const key = `${role}:${email}:${req.clientIp}`
       if (wrongLogins.count(key) >= LOGIN_TRIES) throw new ApiError(429, 'Too many wrong passwords. Wait 15 minutes, then try again.')
       const row = role === 'buyer'
         ? db.get('SELECT customer_id AS id, password_hash FROM customers WHERE email = ?', email)

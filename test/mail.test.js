@@ -101,3 +101,10 @@ test('email về đơn: gửi tới khách, lỗi thì gửi lại, có liên k�
   await new Promise((r) => setTimeout(r, 200))
   assert.equal(inbox.length, before + 1, 'không gửi trùng')
 })
+
+test('giới hạn đăng nhập tính theo từng khách, không theo máy trung gian của Render', async () => {
+  const login = async (ip) => (await fetch(base + '/api/login', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip }, body: '{"email":"x"}' })).status
+  for (let i = 0; i < 40; i++) assert.equal(await login('203.0.113.7'), 400)
+  assert.equal(await login('203.0.113.7'), 429)
+  assert.equal(await login('203.0.113.8'), 400)
+})
