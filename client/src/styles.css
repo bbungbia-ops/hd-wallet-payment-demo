@@ -118,7 +118,7 @@ form { display: grid; gap: 1rem; }
 .hero { display: grid; grid-template-columns: 1fr minmax(0, 40rem) 1fr; align-items: center; min-height: min(46rem, calc(100vh - 6rem)); }
 .hero::after { position: absolute; inset: auto 0 0; }
 .drum { position: absolute; max-width: none; }
-.hero .drum { top: 50%; left: 50%; width: min(60rem, 150vw); height: auto; aspect-ratio: 1; translate: -50% -50%; opacity: 0.85; }
+.hero .drum { top: 50%; left: 50%; width: min(60rem, 150vw); height: auto; aspect-ratio: 1; translate: -50% -50%; opacity: 1; }
 .hero-text { position: relative; z-index: 0; display: grid; justify-items: center; gap: 1.5rem; padding: 4rem 1.25rem 5rem; text-align: center; }
 .hero-text::before { content: ''; position: absolute; z-index: -1; inset: 0 -12%; background: radial-gradient(closest-side, rgb(24 14 10 / 0.72) 35%, transparent); }
 .hero .eyebrow { color: #ffe1a0; text-shadow: 0 0 10px var(--ink), 0 0 4px var(--ink); }
@@ -301,7 +301,7 @@ figcaption { margin-top: 0.625rem; color: var(--muted); font-size: 0.8125rem; li
 
 .cols-status > .card { position: relative; overflow: hidden; }
 .cols-status > .card > :not(.bloom) { position: relative; }
-.bloom { position: absolute; right: -7rem; bottom: -7rem; width: 26rem; opacity: 0.3; }
+.bloom { position: absolute; right: -7rem; bottom: -7rem; width: 26rem; opacity: 0.4; }
 .tick { display: inline-block; }
 .hero .motion { position: absolute; right: 1.5rem; bottom: 1.25rem; }
 .telegram { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem; }
@@ -346,7 +346,7 @@ figcaption { margin-top: 0.625rem; color: var(--muted); font-size: 0.8125rem; li
 .login::after { grid-column: 1 / -1; }
 .login-side { position: relative; display: grid; align-content: center; justify-items: start; gap: 1.5rem; padding: 4rem clamp(1.5rem, 6vw, 6rem); overflow: hidden; background: radial-gradient(circle at 60% 40%, var(--lacquer), var(--ink) 75%); color: var(--paper); }
 .login-side > * { position: relative; max-width: 34rem; }
-.login-side .drum { position: absolute; right: -14rem; bottom: -14rem; width: 44rem; max-width: none; opacity: 0.75; }
+.login-side .drum { position: absolute; right: -14rem; bottom: -14rem; width: 44rem; max-width: none; opacity: 0.9; }
 .login-side .eyebrow, .staff .eyebrow { color: var(--gold); }
 .login-side h1, .staff h1 { font-size: clamp(2.5rem, 5vw, 4rem); line-height: 1.02; }
 .login-side p:not(.eyebrow), .staff-text p:not(.eyebrow) { color: #e6d8c6; }
@@ -359,7 +359,7 @@ figcaption { margin-top: 0.625rem; color: var(--muted); font-size: 0.8125rem; li
 .switch button[aria-pressed='true'] { border-color: var(--red); color: var(--red); }
 .staff { position: relative; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 2rem 4rem; padding: 4rem max(1.5rem, calc((100vw - 72rem) / 2)); overflow: hidden; background: radial-gradient(circle at 50% 40%, var(--lacquer), var(--ink) 75%); color: var(--paper); }
 .staff::after { display: none; }
-.staff .drum { left: -14rem; width: 46rem; opacity: 0.6; }
+.staff .drum { left: -14rem; width: 46rem; opacity: 0.8; }
 .staff-text { position: relative; display: grid; justify-items: start; gap: 1.25rem; }
 .staff .card { position: relative; justify-self: center; color: #241812; }
 
