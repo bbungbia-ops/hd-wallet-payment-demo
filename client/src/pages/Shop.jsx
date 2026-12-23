@@ -140,6 +140,10 @@ export function Checkout() {
   const { lines, total, config, setCart, me } = useStore()
   const [source, setSource] = useState('METAMASK_SELF_CUSTODY')
   const [read, setRead] = useState(false)
+  const [ship, setShip] = useState({ name: '', phone: '', address: '' })
+  // Điền sẵn địa chỉ của đơn gần nhất, trừ khi khách đã bắt đầu gõ.
+  useEffect(() => { api('/shipping').then((last) => last && setShip((s) => (s.name || s.phone || s.address ? s : last)), () => {}) }, [])
+  const field = (name) => ({ value: ship[name], onChange: (e) => setShip({ ...ship, [name]: e.target.value }) })
   const { busy, error, run } = useAction()
   const navigate = useNavigate()
   if (!lines.length) return <EmptyCart />
@@ -147,7 +151,7 @@ export function Checkout() {
   const submit = (e) => {
     e.preventDefault()
     run('create', async () => {
-      const { orderId } = await api('/orders', { sourceType: source, items: lines.map((l) => ({ productId: l.product_id, quantity: l.quantity })) })
+      const { orderId } = await api('/orders', { sourceType: source, shipping: ship, items: lines.map((l) => ({ productId: l.product_id, quantity: l.quantity })) })
       navigate(`/orders/${orderId}/pay`)
       setCart({})
     })
@@ -174,6 +178,13 @@ export function Checkout() {
         </ol>
       </section>
       <form className="card" onSubmit={submit}>
+        <h2 className="label">Deliver to</h2>
+        <div className="pair">
+          <Field label="Full name" autoComplete="name" minLength={2} maxLength={100} {...field('name')} />
+          <Field label="Phone number" type="tel" autoComplete="tel" maxLength={20} placeholder="0912 345 678" {...field('phone')} />
+        </div>
+        <label className="field">Delivery address<textarea required rows={2} autoComplete="street-address" minLength={10} maxLength={300} placeholder="House number, street, ward, city" {...field('address')} /></label>
+        <p className="hint">Only the shop sees this, and only to deliver your order.</p>
         <fieldset className="choices">
           <legend className="label">Where will you pay from?</legend>
           {Object.entries(SOURCE).map(([code, [label, help]]) => (

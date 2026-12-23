@@ -114,8 +114,9 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
       server_time: Math.floor(Date.now() / 1000),
     })))
   })
+  api.get('/shipping', buyer, (req, res) => res.json(orders.lastShipping(req.customerId)))
   api.post('/orders', buyer, rateLimit(20), async (req, res) => {
-    const orderId = await orders.createOrder(req.customerId, req.body?.items, req.body?.sourceType)
+    const orderId = await orders.createOrder(req.customerId, req.body?.items, req.body?.sourceType, req.body?.shipping)
     res.status(201).json({ orderId })
   })
   api.get('/orders/:id', buyer, (req, res) => {

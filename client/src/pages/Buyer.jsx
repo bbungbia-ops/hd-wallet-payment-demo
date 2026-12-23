@@ -5,7 +5,7 @@ import { api, useAction, usePoll } from '../api.js'
 import { BUYER_TURN, CASE_NAME, SOURCE, block, caseId, dayTime, ethFull, hms, mmss, usd, zone } from '../format.js'
 import { useCount } from '../motion.js'
 import { useStore } from '../store.jsx'
-import { Address, Ago, Badge, Bar, CaseBadge, CopyButton, ErrorLine, Hash, Loading, Note, Row, Steps, Tabs, Tag, useNow } from '../ui.jsx'
+import { Address, Ago, Badge, Bar, CaseBadge, CopyButton, DeliverTo, ErrorLine, Hash, Loading, Note, Row, Steps, Tabs, Tag, useNow } from '../ui.jsx'
 import { fund, payWithMetaMask } from '../wallet.js'
 
 const sentKey = (order) => `sent:${order.address}`
@@ -307,6 +307,7 @@ export function OrderPage() {
               <Row label="Received"><Eth wei={live.length ? sum(live) : cases[0].amount_wei} />{!live.length && ' (seen in the address balance)'}</Row>
               {live.map((t) => <Row key={t.tx_id} label="Payment tx"><Hash value={t.tx_hash} /> · block {block(t.block_number)} <Timing tx={t} /></Row>)}
             </dl>
+            <DeliverTo order={order} />
             {newOrder}
             <Safety />
             <HelpButton order={order} />
@@ -338,6 +339,7 @@ export function OrderPage() {
                 <Row label="Block time">{hms(t.block_timestamp)} <Timing tx={t} /></Row>
               </dl>
             ))}
+            <DeliverTo order={order} />
             {!order.transactions.length && <p>No transaction to <Hash value={order.address} /> yet.</p>}
             {updated}
             <HelpButton order={order} />

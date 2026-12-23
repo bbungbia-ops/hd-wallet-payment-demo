@@ -38,6 +38,9 @@ CREATE TABLE orders (
   rate_provider TEXT, -- tên nguồn giá, NULL khi dùng tỷ giá dự phòng
   amount_eth_wei TEXT NOT NULL CHECK (amount_eth_wei <> '' AND amount_eth_wei NOT GLOB '*[^0-9]*'),
   payment_source_type TEXT NOT NULL CHECK (payment_source_type IN ('METAMASK_SELF_CUSTODY','EXCHANGE','OTHER')),
+  ship_name TEXT NOT NULL CHECK (ship_name <> ''),
+  ship_phone TEXT NOT NULL CHECK (ship_phone <> ''),
+  ship_address TEXT NOT NULL CHECK (ship_address <> ''),
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
   completed_at INTEGER,

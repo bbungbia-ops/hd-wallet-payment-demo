@@ -31,8 +31,9 @@ async function until(fn, label, ms = 15_000) {
   }
   assert.fail('Quá thời gian chờ: ' + label)
 }
+const shipping = { name: 'Nguyễn An', phone: '0912 345 678', address: '12 Hàng Gai, Hoàn Kiếm, Hà Nội' }
 const newOrder = async (sourceType = 'METAMASK_SELF_CUSTODY', items = [{ productId: 1, quantity: 1 }, { productId: 9, quantity: 1 }]) => {
-  const { status, body } = await buyer('/orders', { items, sourceType })
+  const { status, body } = await buyer('/orders', { items, sourceType, shipping })
   assert.equal(status, 201, JSON.stringify(body))
   return (await buyer('/orders/' + body.orderId)).body
 }
@@ -294,9 +295,21 @@ test('địa chỉ trong CSDL bị sửa: không đưa cho khách và báo cho c
   assert.deepEqual(ok.items.map((i) => i.quantity), [1, 1])
 })
 
+test('địa chỉ giao hàng: bắt buộc, gọn lại, chỉ chủ đơn và chủ shop thấy, điền sẵn cho đơn sau', async () => {
+  const items = [{ productId: 1, quantity: 1 }]
+  for (const bad of [undefined, { ...shipping, name: ' ' }, { ...shipping, phone: '12ab' }, { ...shipping, address: 'Hà Nội' }]) {
+    assert.equal((await buyer('/orders', { items, sourceType: 'OTHER', shipping: bad })).status, 400, JSON.stringify(bad))
+  }
+  const order = await newOrder()
+  assert.deepEqual([order.ship_name, order.ship_phone, order.ship_address], ['Nguyễn An', '0912345678', shipping.address])
+  assert.equal((await merchant('/merchant/orders/' + order.order_id)).body.ship_address, shipping.address)
+  assert.equal((await buyer('/shipping')).body.phone, '0912345678')
+  assert.equal((await client()('/shipping')).status, 401)
+})
+
 test('100 đơn cùng lúc nhận 100 địa chỉ khác nhau', async () => {
   const ids = await Promise.all(Array.from({ length: 100 }, () =>
-    app.orders.createOrder(1, [{ productId: 2, quantity: 1 }], 'OTHER')))
+    app.orders.createOrder(1, [{ productId: 2, quantity: 1 }], 'OTHER', shipping)))
   const rows = app.db.all('SELECT address, derivation_index FROM payment_addresses')
   assert.equal(new Set(ids).size, 100)
   assert.equal(new Set(rows.map((r) => r.address)).size, rows.length)

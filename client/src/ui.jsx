@@ -49,6 +49,8 @@ export const Note = ({ tone = 'blue', children }) => <div className={`note ${ton
 export const ErrorLine = ({ children }) => (children ? <div className="note red" role="alert">{children}</div> : null)
 export const Row = ({ label, children }) => <div className="row"><dt>{label}</dt><dd>{children}</dd></div>
 
+export const DeliverTo = ({ order }) => <dl><Row label="Deliver to"><b>{order.ship_name}</b> · {order.ship_phone}<br />{order.ship_address}</Row></dl>
+
 // state: done, now, lock, off, todo
 export const Steps = ({ items, numbered }) => (
   <ol className="steps">

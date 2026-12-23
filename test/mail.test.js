@@ -34,6 +34,7 @@ after(() => app.stop())
 
 const an = { email: 'an@example.com', password: 'matkhau-an-1' }
 let cookie
+const shipping = { name: 'Nguyễn An', phone: '0912 345 678', address: '12 Hàng Gai, Hoàn Kiếm, Hà Nội' }
 
 test('đăng ký: chỉ có tài khoản sau khi nhập đúng mã trong email', async () => {
   const r = await post('/register', an)
@@ -79,13 +80,13 @@ test('quên mật khẩu: không lộ email nào có tài khoản, đặt lại 
   assert.equal(r.status, 200)
   assert.equal((await post('/login', an)).status, 401)
   assert.equal((await post('/login', { ...an, password: 'matkhau-moi' })).status, 200)
-  const order = { sourceType: 'EXCHANGE', items: [{ productId: 1, quantity: 1 }] }
+  const order = { sourceType: 'EXCHANGE', shipping, items: [{ productId: 1, quantity: 1 }] }
   assert.equal((await post('/orders', order, cookie)).status, 401, 'đổi mật khẩu thì phiên cũ hết hiệu lực')
   cookie = r.cookie
 })
 
 test('email về đơn: gửi tới khách, lỗi thì gửi lại, có liên kết mở đơn', async () => {
-  const { body } = await post('/orders', { sourceType: 'EXCHANGE', items: [{ productId: 1, quantity: 1 }] }, cookie)
+  const { body } = await post('/orders', { sourceType: 'EXCHANGE', shipping, items: [{ productId: 1, quantity: 1 }] }, cookie)
   const merchant = (await post('/merchant/login', { email: 'shop@example.com', password: 'matkhau-shop' })).cookie
   const { address } = app.db.get('SELECT address FROM payment_addresses WHERE order_id = ?', body.orderId)
   const before = inbox.length

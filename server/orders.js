@@ -186,7 +186,22 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
     if (['PENDING_PAYMENT', 'EXPIRED'].includes(order.status)) setStatus(orderId, 'NEEDS_REVIEW')
   }
 
-  async function createOrder(customerId, items, sourceType) {
+  // Nơi giao hàng lưu theo từng đơn: khách đổi địa chỉ ở đơn sau thì đơn cũ không đổi theo.
+  function parseShipping(input) {
+    const text = (value) => String(value ?? '').replace(/\s+/g, ' ').trim()
+    const name = text(input?.name)
+    const phone = text(input?.phone).replace(/[ .()-]/g, '')
+    const address = text(input?.address)
+    if (name.length < 2 || name.length > 100) throw new ApiError(400, 'Enter the name of the person who receives the parcel.')
+    if (!/^\+?\d{9,15}$/.test(phone)) throw new ApiError(400, 'Enter a valid phone number, for example 0912 345 678.')
+    if (address.length < 10 || address.length > 300) throw new ApiError(400, 'Enter the full delivery address: house number, street, ward and city.')
+    return { name, phone, address }
+  }
+  const lastShipping = (customerId) =>
+    db.get('SELECT ship_name AS name, ship_phone AS phone, ship_address AS address FROM orders WHERE customer_id = ? ORDER BY order_id DESC LIMIT 1', customerId) ?? null
+
+  async function createOrder(customerId, items, sourceType, shipping) {
+    const ship = parseShipping(shipping)
     if (!SOURCES.includes(sourceType)) throw new ApiError(400, 'Choose the wallet you will pay from.')
     if (!Array.isArray(items) || !items.length || items.length > 20) throw new ApiError(400, 'Your cart is empty.')
     const lines = items.map(({ productId, quantity }) => {
@@ -203,8 +218,9 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
       const createdAt = now()
       const orderId = Number(
         db.run(
-          'INSERT INTO orders (order_id, customer_id, total_usd_cents, exchange_rate_usd_cents, rate_source, rate_provider, amount_eth_wei, payment_source_type, created_at, expires_at) VALUES ((SELECT COALESCE(MAX(order_id), 1000) + 1 FROM orders), ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          customerId, total, rate.cents, rate.source, rate.provider, centsToWei(total, rate.cents).toString(), sourceType, createdAt, createdAt + config.paymentWindowSec,
+          'INSERT INTO orders (order_id, customer_id, total_usd_cents, exchange_rate_usd_cents, rate_source, rate_provider, amount_eth_wei, payment_source_type, ship_name, ship_phone, ship_address, created_at, expires_at) VALUES ((SELECT COALESCE(MAX(order_id), 1000) + 1 FROM orders), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          customerId, total, rate.cents, rate.source, rate.provider, centsToWei(total, rate.cents).toString(), sourceType,
+          ship.name, ship.phone, ship.address, createdAt, createdAt + config.paymentWindowSec,
         ).lastInsertRowid,
       )
       for (const { product, quantity } of lines) {
@@ -462,7 +478,7 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
   }
 
   return {
-    getOrder, getCase, casesOf, liveTxs, view, dashboard, createOrder, classify, paymentLost, settleIfConfirmed,
+    getOrder, getCase, casesOf, liveTxs, view, dashboard, createOrder, lastShipping, classify, paymentLost, settleIfConfirmed,
     reconcileBalance, submitRefundAddress, recordLateChoice, verifyAddress, recordRefund, remind, resumeRefund, isIntact, refundGasPrice, originalFundsSafe,
   }
 }

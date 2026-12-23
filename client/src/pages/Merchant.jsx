@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import { api, useAction, usePoll } from '../api.js'
 import { BUYER_TURN, CASE_STATUS, LATE_CHOICE, ORDER_STATUS, SOURCE, block, caseId, dayTime, eth6, ethFull, hms, short, usd } from '../format.js'
 import { useStore } from '../store.jsx'
-import { Ago, Badge, Bar, CaseBadge, CopyButton, ErrorLine, Hash, Loading, Note, Row, Steps, Tabs, Tag } from '../ui.jsx'
+import { Ago, Badge, Bar, CaseBadge, CopyButton, DeliverTo, ErrorLine, Hash, Loading, Note, Row, Steps, Tabs, Tag } from '../ui.jsx'
 
 const OrderLink = ({ id }) => <Link to={`/merchant/orders/${id}`}><strong>#{id}</strong></Link>
 const Mono = ({ wei }) => <span className="mono">{ethFull(wei)}</span>
@@ -378,7 +378,7 @@ export function MerchantOrder() {
       <div className="cols-2">
         <section className="card">
           <div className="title"><h1>Order #{order.order_id}</h1><Badge code={order.status} raw /></div>
-          {order.status === 'COMPLETED' ? <Note tone="green"><b>Paid in full.</b> You can prepare these items.</Note> : <Note tone="amber"><b>Do not ship yet.</b> Only a COMPLETED order is fully paid and confirmed.</Note>}
+          {order.status === 'COMPLETED' ? <Note tone="green"><b>Paid in full.</b> You can prepare and send these items.</Note> : <Note tone="amber"><b>Do not ship yet.</b> Only a COMPLETED order is fully paid and confirmed.</Note>}
           <table>
             <thead><tr><th>Product</th><th>Qty</th><th>Subtotal</th></tr></thead>
             <tbody>
@@ -386,6 +386,7 @@ export function MerchantOrder() {
               <tr className="sum"><td colSpan="2">Total</td><td><strong>{usd(order.total_usd_cents)}</strong></td></tr>
             </tbody>
           </table>
+          <DeliverTo order={order} />
           <p className="hint">{error && 'Connection lost. '}Updated {hms(at / 1000)}, refreshes every 10 s.</p>
         </section>
         <section className="card">
