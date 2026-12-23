@@ -9,6 +9,7 @@ export class ApiError extends Error {
 }
 
 const REFUND_GAS = 21_000n
+const REMIND_GAP = 600 // Gmail chỉ cho gửi khoảng 100 thư mỗi ngày
 const sum = (rows) => rows.reduce((total, row) => total + BigInt(row.amount_wei), 0n)
 const now = () => Math.floor(Date.now() / 1000)
 
@@ -45,15 +46,23 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
       : { status: 'AWAITING_REFUND_ADDRESS', address: null, addressStatus: 'NOT_PROVIDED' }
   }
 
+  // Khoản đã về 0 vì reorg lấy mất tiền. Tiền quay lại thì dùng tiếp khoản này, không mở khoản thứ hai.
+  const isEmptied = (kase) => kase.status === 'NEEDS_REVIEW' && kase.amount_wei === '0'
+
   function openCase(order, type, amount, txs, contractSenders, forcedStatus) {
     const stage = forcedStatus
       ? { status: forcedStatus, address: null, addressStatus: 'NOT_PROVIDED' }
       : addressStage(order, txs, contractSenders)
-    const { lastInsertRowid } = db.run(
-      'INSERT INTO refund_cases (order_id, case_type, status, amount_wei, refund_address, refund_address_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      order.order_id, type, stage.status, amount.toString(), stage.address, stage.addressStatus, now(),
-    )
-    const caseId = Number(lastInsertRowid)
+    let caseId = casesOf(order.order_id).find(isEmptied)?.case_id
+    if (caseId) {
+      db.run('UPDATE refund_cases SET case_type = ?, status = ?, amount_wei = ?, refund_address = ?, refund_address_status = ?, late_choice = NULL, decision_reason = NULL WHERE case_id = ?',
+        type, stage.status, amount.toString(), stage.address, stage.addressStatus, caseId)
+    } else {
+      caseId = Number(db.run(
+        'INSERT INTO refund_cases (order_id, case_type, status, amount_wei, refund_address, refund_address_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        order.order_id, type, stage.status, amount.toString(), stage.address, stage.addressStatus, now(),
+      ).lastInsertRowid)
+    }
     merchantAlerts.caseOpened(order, type, amount)
     for (const tx of txs) db.run('UPDATE transactions SET case_id = ? WHERE tx_id = ? AND case_id IS NULL', caseId, tx.tx_id)
     return caseId
@@ -75,16 +84,15 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
   const acceptsMore = (kase) => kase && !['REFUND_IN_PROGRESS', 'REFUNDED', 'LATE_ACCEPTED'].includes(kase.status)
 
   // Quyết định A0 (đúng hạn hay muộn) rồi A1 đến A3 (thiếu, đủ, thừa) cho các giao dịch mới của một đơn.
-  // reappeared: giao dịch từng bị reorg loại nay có lại, không xét lại hạn 15 phút.
-  function classify(orderId, fresh, contractSenders, { reappeared = false } = {}) {
+  function classify(orderId, fresh, contractSenders) {
     const order = getOrder(orderId)
     const required = BigInt(order.amount_eth_wei)
     const cases = casesOf(orderId)
-    const onTime = fresh.filter((tx) => reappeared || tx.block_timestamp <= order.expires_at)
+    const onTime = fresh.filter((tx) => tx.timing === 'ON_TIME')
     const late = fresh.filter((tx) => !onTime.includes(tx))
     const freshIds = new Set(fresh.map((tx) => tx.tx_id))
     const lostPayment =
-      order.status === 'NEEDS_REVIEW' && !cases.length && !liveTxs(orderId).some((tx) => !freshIds.has(tx.tx_id))
+      order.status === 'NEEDS_REVIEW' && cases.every(isEmptied) && !liveTxs(orderId).some((tx) => !freshIds.has(tx.tx_id))
     const waiting = lostPayment || ['PENDING_PAYMENT', 'EXPIRED'].includes(order.status)
 
     if (waiting && onTime.length) {
@@ -138,6 +146,7 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
     }
     let remaining = sum(liveTxs(orderId))
     setStatus(orderId, 'NEEDS_REVIEW')
+    merchantAlerts.paymentLost(order)
     const open = casesOf(orderId).filter((c) => c.status !== 'REFUNDED' && c.case_type !== 'BALANCE_MISMATCH')
     for (const kase of open) {
       db.run("UPDATE refund_cases SET status = 'NEEDS_REVIEW', amount_wei = ?, refund_address = NULL, refund_address_status = 'NOT_PROVIDED', verified_by = NULL WHERE case_id = ?",
@@ -173,7 +182,7 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
       return
     }
     const order = getOrder(orderId)
-    openCase(order, 'BALANCE_MISMATCH', extra, [], new Set(), 'NEEDS_REVIEW')
+    notify(orderId, openCase(order, 'BALANCE_MISMATCH', extra, [], new Set(), 'NEEDS_REVIEW'), 'REMINDER')
     if (['PENDING_PAYMENT', 'EXPIRED'].includes(order.status)) setStatus(orderId, 'NEEDS_REVIEW')
   }
 
@@ -209,7 +218,13 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
     })
   }
 
-  function submitRefundAddress(order, caseId, input, confirmNetwork) {
+  const isContract = async (address) => (await provider.getCode(address)) !== '0x'
+  const isIntact = (orderId) => {
+    const row = db.get('SELECT derivation_index, address FROM payment_addresses WHERE order_id = ?', orderId)
+    return addresses.addressAt(row.derivation_index) === row.address
+  }
+
+  function checkRefundAddress(order, caseId, input, confirmNetwork) {
     const kase = getCase(caseId)
     if (!kase || kase.order_id !== order.order_id) throw new ApiError(404, 'Case not found.')
     const manual = kase.case_type === 'BALANCE_MISMATCH' && kase.status === 'NEEDS_REVIEW'
@@ -221,6 +236,14 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
     if (db.get('SELECT 1 FROM payment_addresses WHERE address = ?', address)) {
       throw new ApiError(400, 'This is a Shop payment address. Enter your own wallet.')
     }
+    return address
+  }
+  async function submitRefundAddress(order, caseId, input, confirmNetwork) {
+    // Ví ký chỉ gửi 21.000 gas nên không hoàn được về hợp đồng; chặn từ đây để khoản không kẹt ở bước hoàn.
+    if (await isContract(checkRefundAddress(order, caseId, input, confirmNetwork))) {
+      throw new ApiError(400, 'This address is a smart contract. Enter a normal wallet address that you control.')
+    }
+    const address = checkRefundAddress(order, caseId, input, confirmNetwork)
     db.run("UPDATE refund_cases SET refund_address = ?, refund_address_status = 'CONFIRMED_BY_BUYER', status = 'AWAITING_MERCHANT_VERIFICATION' WHERE case_id = ?",
       address, caseId)
   }
@@ -272,6 +295,7 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
       const stage = addressStage(order, txs, new Set())
       db.run('UPDATE refund_cases SET status = ?, refund_address = ?, refund_address_status = ? WHERE case_id = ?',
         stage.status, stage.address, stage.addressStatus, caseId)
+      if (choice !== 'KEEP_ORDER' || !accept) notify(order.order_id, caseId, 'REMINDER')
     })
   }
 
@@ -297,8 +321,10 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
     if (kase.status !== 'AWAITING_MERCHANT_VERIFICATION') throw new ApiError(409, 'This case is not at the address verification step.')
     if (approve !== true) {
       db.run("UPDATE refund_cases SET refund_address = NULL, refund_address_status = 'REJECTED', status = 'AWAITING_REFUND_ADDRESS' WHERE case_id = ?", caseId)
+      notify(kase.order_id, caseId, 'REMINDER')
       return
     }
+    if (!isIntact(kase.order_id)) throw new ApiError(409, 'The payment address of this order does not match the xpub. Refunds are blocked until it is reviewed.')
     if (!(await originalFundsSafe(kase))) {
       throw new ApiError(409, `The original payment does not have ${config.requiredConfirmations} confirmations yet, so it cannot be refunded.`)
     }
@@ -351,10 +377,26 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
   function remind(caseId) {
     const kase = getCase(caseId)
     if (!kase) throw new ApiError(404, 'Case not found.')
-    if (!['AWAITING_CONTACT', 'AWAITING_REFUND_ADDRESS', 'AWAITING_BUYER_CONFIRMATION'].includes(kase.status)) {
+    const manual = kase.case_type === 'BALANCE_MISMATCH' && kase.status === 'NEEDS_REVIEW'
+    if (!manual && !['AWAITING_CONTACT', 'AWAITING_REFUND_ADDRESS', 'AWAITING_BUYER_CONFIRMATION'].includes(kase.status)) {
       throw new ApiError(409, 'This case is not waiting for the buyer.')
     }
+    const last = db.get("SELECT MAX(created_at) AS at FROM email_notifications WHERE case_id = ? AND email_type = 'REMINDER'", caseId).at
+    if (last && now() - last < REMIND_GAP) throw new ApiError(429, 'The buyer was reminded less than 10 minutes ago. Wait before sending another email.')
     notify(kase.order_id, caseId, 'REMINDER')
+  }
+
+  // Khoản NEEDS_REVIEW mà tiền vẫn đủ để hoàn (ví dụ reorg chỉ lấy mất một phần): đưa lại vào luồng hoàn tiền.
+  async function resumeRefund(caseId) {
+    const fee = REFUND_GAS * (await refundGasPrice())
+    const kase = getCase(caseId)
+    if (!kase) throw new ApiError(404, 'Case not found.')
+    if (kase.status !== 'NEEDS_REVIEW' || kase.case_type === 'BALANCE_MISMATCH') throw new ApiError(409, 'This case is not in manual review.')
+    if (BigInt(kase.amount_wei) <= fee) throw new ApiError(409, 'The amount due is not larger than the network fee, so it cannot be refunded on the chain.')
+    db.tx(() => {
+      db.run("UPDATE refund_cases SET refund_address = NULL, refund_address_status = 'NOT_PROVIDED', status = 'AWAITING_REFUND_ADDRESS' WHERE case_id = ?", caseId)
+      notify(kase.order_id, caseId, 'REMINDER')
+    })
   }
 
   function view(order, { merchant = false } = {}) {
@@ -411,7 +453,8 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
       },
       orders: db.all(`SELECT o.order_id, o.total_usd_cents, o.amount_eth_wei, o.status, u.email,
           a.derivation_index, a.address, a.integrity_status, a.last_balance_wei,
-          (SELECT MIN(confirmations) FROM transactions t WHERE t.order_id = o.order_id AND chain_status <> 'DROPPED') AS confirmations
+          (SELECT MIN(confirmations) FROM transactions t WHERE t.order_id = o.order_id AND chain_status <> 'DROPPED') AS confirmations,
+          (SELECT GROUP_CONCAT(tx_hash, ' ') FROM transactions t WHERE t.order_id = o.order_id) AS tx_hashes
         FROM orders o JOIN payment_addresses a USING (order_id) JOIN customers u USING (customer_id) ORDER BY o.order_id DESC`)
         .map((o) => ({ ...o, path: addresses.pathAt(o.derivation_index) })),
       scan: scan(),
@@ -420,6 +463,6 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
 
   return {
     getOrder, getCase, casesOf, liveTxs, view, dashboard, createOrder, classify, paymentLost, settleIfConfirmed,
-    reconcileBalance, submitRefundAddress, recordLateChoice, verifyAddress, recordRefund, remind, refundGasPrice, originalFundsSafe,
+    reconcileBalance, submitRefundAddress, recordLateChoice, verifyAddress, recordRefund, remind, resumeRefund, isIntact, refundGasPrice, originalFundsSafe,
   }
 }

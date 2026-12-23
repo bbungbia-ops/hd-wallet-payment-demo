@@ -100,6 +100,7 @@ CREATE TABLE transactions (
   block_number INTEGER NOT NULL CHECK (block_number >= 0),
   block_hash TEXT NOT NULL,
   block_timestamp INTEGER NOT NULL,
+  timing TEXT NOT NULL CHECK (timing IN ('ON_TIME','LATE')), -- xét một lần khi thấy giao dịch, reorg không xét lại
   confirmations INTEGER NOT NULL DEFAULT 0 CHECK (confirmations >= 0),
   chain_status TEXT NOT NULL DEFAULT 'CONFIRMING' CHECK (chain_status IN ('CONFIRMING','CONFIRMED','DROPPED'))
 ) STRICT;

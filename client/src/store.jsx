@@ -19,6 +19,7 @@ export function StoreProvider({ children }) {
   const [products, setProducts] = useState(null)
   const [config, setConfig] = useState(null)
   const [error, setError] = useState(null)
+  const [expired, setExpired] = useState(false)
 
   const load = async () => {
     setError(null)
@@ -28,12 +29,18 @@ export function StoreProvider({ children }) {
     } catch (e) { setError(e) }
   }
   useEffect(() => { load() }, [])
+  // Phiên hết hạn giữa chừng: đọc lại phiên để các trang cần đăng nhập tự chuyển về trang đăng nhập.
+  useEffect(() => {
+    const onExpired = () => { setExpired(true); api('/me').then(setMe, () => {}) }
+    window.addEventListener('session-expired', onExpired)
+    return () => window.removeEventListener('session-expired', onExpired)
+  }, [])
   useEffect(() => { localStorage.setItem('cart', JSON.stringify(cart)) }, [cart])
 
   const value = useMemo(() => {
     const lines = (products ?? []).filter((p) => cart[p.product_id]).map((p) => ({ ...p, quantity: cart[p.product_id] }))
     return {
-      cart, setCart, me, products, config, lines,
+      cart, setCart, me, expired, products, config, lines,
       count: lines.reduce((n, l) => n + l.quantity, 0),
       total: lines.reduce((n, l) => n + l.quantity * l.price_usd_cents, 0),
       setQuantity: (id, q) => setCart((c) => {
@@ -41,9 +48,9 @@ export function StoreProvider({ children }) {
         if (!(next[id] > 0)) delete next[id]
         return next
       }),
-      reloadMe: async () => setMe(await api('/me')),
+      reloadMe: async () => { setMe(await api('/me')); setExpired(false) },
     }
-  }, [cart, me, products, config])
+  }, [cart, me, products, config, expired])
 
   if (!me || !products || !config) return <main className="page"><Loading error={error} retry={load} /></main>
   return <Store.Provider value={value}>{children}</Store.Provider>

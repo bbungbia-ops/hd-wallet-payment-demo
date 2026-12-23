@@ -206,7 +206,7 @@ const MODES = {
 }
 
 export function Login() {
-  const { config, me, reloadMe } = useStore()
+  const { config, me, reloadMe, expired } = useStore()
   const [mode, setMode] = useState('login')
   const [form, setForm] = useState({ email: '', password: '', again: '', code: '' })
   const { busy, error, setError, run } = useAction()
@@ -242,7 +242,7 @@ export function Login() {
       <section className="login-form">
         <div className="card">
           <div className="switch">{tab('login', 'Log in')}{tab('register', 'Sign up')}</div>
-          {error ? <ErrorLine>{error}</ErrorLine> : mode === 'login' && state?.from && <Note tone="amber">Please log in to continue. Your cart is kept in this browser.</Note>}
+          {error ? <ErrorLine>{error}</ErrorLine> : mode === 'login' && state?.from && <Note tone="amber">{expired ? 'Your session expired. Log in again to continue.' : 'Please log in to continue.'} Your cart is kept in this browser.</Note>}
           {mode === 'confirm' && <p>We sent a 6-digit code to <b>{form.email}</b>. Enter it to finish. Check the spam folder too.</p>}
           {mode === 'forgot' && <p>Enter your account email. We will send you a code to set a new password.</p>}
           {mode === 'reset' && <p>If <b>{form.email}</b> has an account, a 6-digit code is on its way. Check the spam folder too.</p>}

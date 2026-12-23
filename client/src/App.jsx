@@ -7,7 +7,7 @@ import { MotionButton } from './ui.jsx'
 import { Cart, Checkout, Help, Login, Shop } from './pages/Shop.jsx'
 import { Inbox, Orders, OrderPage, Pay } from './pages/Buyer.jsx'
 import { Simulator } from './pages/Simulator.jsx'
-import { CaseDetail, Cases, Dashboard, MerchantLogin, Transactions } from './pages/Merchant.jsx'
+import { CaseDetail, Cases, Dashboard, MerchantLogin, MerchantOrder, Transactions } from './pages/Merchant.jsx'
 
 const Brand = ({ merchant }) => (
   <Link to={merchant ? '/merchant' : '/'} className="brand">
@@ -108,6 +108,7 @@ export default function App() {
       <Route path="/inbox" element={buyer(<Inbox />)} />
       <Route path="/merchant/login" element={<MerchantLogin />} />
       <Route path="/merchant" element={merchant(<Dashboard />)} />
+      <Route path="/merchant/orders/:id" element={merchant(<MerchantOrder />)} />
       <Route path="/merchant/transactions" element={merchant(<Transactions />)} />
       <Route path="/merchant/cases" element={merchant(<Cases />)} />
       <Route path="/merchant/cases/:id" element={merchant(<CaseDetail />)} />

@@ -15,6 +15,8 @@ const CASES = {
 }
 export const paidText = (order) =>
   `✅ Đơn #${order.order_id} đã thanh toán xong\n${formatEther(order.amount_eth_wei)} ETH ($${(order.total_usd_cents / 100).toFixed(2)})`
+export const lostText = (order) =>
+  `⚠️ Đơn #${order.order_id}: mạng thay block (reorg) làm mất giao dịch của khách, đơn chuyển sang cần đối soát. Đừng giao hàng.`
 export const caseText = (order, type, wei) =>
   `⚠️ Đơn #${order.order_id}: ${CASES[type]}\nSố tiền: ${formatEther(wei)} ETH\nXem ở trang người bán, mục Exception cases.`
 

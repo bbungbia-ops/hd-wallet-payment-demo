@@ -56,13 +56,14 @@ export function createWatcher({ db, provider, orders, config }) {
           db.run("UPDATE transactions SET block_number = ?, block_hash = ?, block_timestamp = ?, chain_status = 'CONFIRMING' WHERE tx_id = ?",
             block.number, block.hash, block.timestamp, existing.tx_id)
         } else {
-          db.run('INSERT INTO transactions (tx_hash, order_id, from_address, amount_wei, block_number, block_hash, block_timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)',
-            tx.hash, orderId, tx.from, tx.value.toString(), block.number, block.hash, block.timestamp)
+          db.run('INSERT INTO transactions (tx_hash, order_id, from_address, amount_wei, block_number, block_hash, block_timestamp, timing) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            tx.hash, orderId, tx.from, tx.value.toString(), block.number, block.hash, block.timestamp,
+            block.timestamp <= orders.getOrder(orderId).expires_at ? 'ON_TIME' : 'LATE')
         }
         const target = existing ? back : fresh
         target.set(orderId, [...(target.get(orderId) ?? []), db.get('SELECT * FROM transactions WHERE tx_hash = ?', tx.hash)])
       }
-      for (const [orderId, txs] of back) orders.classify(orderId, txs, contractSenders, { reappeared: true })
+      for (const [orderId, txs] of back) orders.classify(orderId, txs, contractSenders)
       for (const [orderId, txs] of fresh) orders.classify(orderId, txs, contractSenders)
       saveScan(head, head)
     })

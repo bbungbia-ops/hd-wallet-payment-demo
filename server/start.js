@@ -6,7 +6,7 @@ import { createAddressService, createSignerWallet } from './hd.js'
 import { createOrderService } from './orders.js'
 import { createMailer } from './mailer.js'
 import { createRateService } from './rate.js'
-import { caseText, createTelegram, paidText } from './telegram.js'
+import { caseText, createTelegram, lostText, paidText } from './telegram.js'
 import { COMMANDS, createSupport } from './support.js'
 import { createWatcher } from './watcher.js'
 
@@ -23,6 +23,7 @@ export async function start(overrides = {}) {
   const telegram = createTelegram(config)
   const merchantAlerts = {
     paid: (order) => telegram.send(paidText(order)),
+    paymentLost: (order) => telegram.send(lostText(order)),
     caseOpened: (order, type, wei) => telegram.send(caseText(order, type, wei)),
   }
   const orders = createOrderService({ db, addresses, provider: chain.provider, rates, merchantAlerts, onEmail: () => mailer.kick(), config })

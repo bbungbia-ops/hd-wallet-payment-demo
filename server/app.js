@@ -17,6 +17,9 @@ const RPC_METHODS = new Set([
   'eth_syncing', 'net_version', 'web3_clientVersion',
 ])
 
+// Trang chỉ chạy mã của chính nó, nên chữ lạ lọt vào trang cũng không thành mã chạy được.
+const CSP = "default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
 function rateLimit(max, windowMs = 60_000) {
   const hits = new Map()
   setInterval(() => hits.clear(), windowMs).unref()
@@ -33,7 +36,8 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
   app.disable('x-powered-by')
   app.set('trust proxy', 1)
   app.use((req, res, next) => {
-    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' })
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': CSP })
+    if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000')
     next()
   })
   app.use(express.json({ limit: '200kb' }))
@@ -102,7 +106,7 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
     res.json(list.map((o) => ({
       ...o,
       cases: orders.casesOf(o.order_id),
-      items: db.all('SELECT p.name, i.quantity FROM order_items i JOIN products p USING (product_id) WHERE order_id = ?', o.order_id),
+      items: db.all('SELECT i.product_id, p.name, i.quantity FROM order_items i JOIN products p USING (product_id) WHERE order_id = ?', o.order_id),
       confirmations: Math.min(config.requiredConfirmations, ...orders.liveTxs(o.order_id).map((t) => t.confirmations)),
       server_time: Math.floor(Date.now() / 1000),
     })))
@@ -111,10 +115,15 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
     const orderId = await orders.createOrder(req.customerId, req.body?.items, req.body?.sourceType)
     res.status(201).json({ orderId })
   })
-  api.get('/orders/:id', buyer, (req, res) => res.json(buyerView(ownOrder(req))))
-  api.post('/orders/:id/cases/:caseId/address', buyer, (req, res) => {
+  api.get('/orders/:id', buyer, (req, res) => {
     const order = ownOrder(req)
-    orders.submitRefundAddress(order, id(req.params.caseId), req.body?.address, req.body?.confirmed)
+    // Địa chỉ trong CSDL bị sửa thì không bao giờ đưa cho khách trả tiền vào.
+    if (order.status === 'PENDING_PAYMENT' && !orders.isIntact(order.order_id)) throw new ApiError(409, 'We cannot verify the payment address of this order. Do not send any ETH. Contact support.')
+    res.json(buyerView(order))
+  })
+  api.post('/orders/:id/cases/:caseId/address', buyer, async (req, res) => {
+    const order = ownOrder(req)
+    await orders.submitRefundAddress(order, id(req.params.caseId), req.body?.address, req.body?.confirmed)
     res.json(buyerView(order))
   })
   api.get('/emails', buyer, (req, res) => {
@@ -126,6 +135,11 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
 
   // Merchant
   api.get('/merchant/dashboard', merchant, (req, res) => res.json(orders.dashboard()))
+  api.get('/merchant/orders/:id', merchant, (req, res) => {
+    const order = orders.getOrder(id(req.params.id))
+    if (!order) throw new ApiError(404, 'Order not found.')
+    res.json({ ...withReorgs(orders.view(order, { merchant: true })), intact: orders.isIntact(order.order_id) })
+  })
   api.get('/merchant/transactions', merchant, (req, res) =>
     res.json(db.all('SELECT t.*, o.status AS order_status, o.expires_at, o.amount_eth_wei, a.address, c.case_type, c.status AS case_status FROM transactions t JOIN orders o USING (order_id) JOIN payment_addresses a USING (order_id) LEFT JOIN refund_cases c ON c.case_id = t.case_id ORDER BY tx_id DESC LIMIT 200')))
   api.get('/merchant/cases', merchant, (req, res) => {
@@ -162,13 +176,14 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
   caseAction('verify', (caseId, req) => orders.verifyAddress(caseId, req.merchantId, req.body?.approve))
   caseAction('refund', (caseId, req) => orders.recordRefund(caseId, req.body?.txHash))
   caseAction('remind', (caseId) => orders.remind(caseId))
+  caseAction('resume', (caseId) => orders.resumeRefund(caseId))
 
   // Mạng local: số block và ETH của mạng này cho ví của khách.
   const parseTo = (value) => {
     if (!/^0x[0-9a-fA-F]{40}$/.test(value ?? '')) throw new ApiError(400, 'Invalid address.')
     return value.toLowerCase()
   }
-  api.post('/network/faucet', rateLimit(60), async (req, res) => {
+  api.post('/network/faucet', auth.either, rateLimit(60), async (req, res) => {
     res.json({ txHash: await chain.sendFromFunder({ to: parseTo(req.body?.address), value: parseEther('5') }) })
   })
 

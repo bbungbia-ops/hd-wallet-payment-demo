@@ -30,9 +30,10 @@ export function renderEmail(type, order, kase) {
       }
     case 'REMINDER':
       return {
-        subject: `Reminder: order ${id} is waiting for you`,
+        subject: `Order ${id} is waiting for you`,
         body: [`We are holding ${amount} from order ${id} and need your answer to continue.`,
-          kase?.status === 'AWAITING_CONTACT' ? 'Contact us on the official Telegram channel.' : next, SAFETY],
+          kase?.refund_address_status === 'REJECTED' && 'The shop could not accept the refund address you entered. Check it and enter it again.',
+          kase?.status === 'AWAITING_CONTACT' ? 'Contact us on the official Telegram channel.' : next, SAFETY].filter(Boolean),
       }
     case 'REFUND_COMPLETED':
       return {

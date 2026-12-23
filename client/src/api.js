@@ -12,6 +12,7 @@ export async function api(path, body) {
     throw Object.assign(new Error('Cannot reach the server. Check your connection and try again.'), { status: 0 })
   }
   const data = await res.json().catch(() => ({}))
+  if (res.status === 401 && !path.endsWith('/login')) window.dispatchEvent(new Event('session-expired'))
   if (!res.ok) throw Object.assign(new Error(data.error || 'The server is not ready. Try again in a few seconds.'), { status: res.status })
   return data
 }

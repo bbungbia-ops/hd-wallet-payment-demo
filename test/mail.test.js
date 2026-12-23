@@ -79,6 +79,9 @@ test('quên mật khẩu: không lộ email nào có tài khoản, đặt lại 
   assert.equal(r.status, 200)
   assert.equal((await post('/login', an)).status, 401)
   assert.equal((await post('/login', { ...an, password: 'matkhau-moi' })).status, 200)
+  const order = { sourceType: 'EXCHANGE', items: [{ productId: 1, quantity: 1 }] }
+  assert.equal((await post('/orders', order, cookie)).status, 401, 'đổi mật khẩu thì phiên cũ hết hiệu lực')
+  cookie = r.cookie
 })
 
 test('email về đơn: gửi tới khách, lỗi thì gửi lại, có liên kết mở đơn', async () => {

@@ -5,10 +5,11 @@ import { BUYER_TURN, CASE_STATUS, LATE_CHOICE, ORDER_STATUS, SOURCE, block, case
 import { useStore } from '../store.jsx'
 import { Ago, Badge, Bar, CaseBadge, CopyButton, ErrorLine, Hash, Loading, Note, Row, Steps, Tabs, Tag } from '../ui.jsx'
 
+const OrderLink = ({ id }) => <Link to={`/merchant/orders/${id}`}><strong>#{id}</strong></Link>
 const Mono = ({ wei }) => <span className="mono">{ethFull(wei)}</span>
 
 export function MerchantLogin() {
-  const { me, reloadMe } = useStore()
+  const { me, reloadMe, expired } = useStore()
   const [form, setForm] = useState({ email: '', password: '' })
   const { busy, error, run } = useAction()
   const { state } = useLocation()
@@ -27,7 +28,7 @@ export function MerchantLogin() {
       <section className="card">
         <h2>Merchant sign-in</h2>
         <p className="hint">Staff only. Buyer accounts cannot sign in here.</p>
-        <ErrorLine>{error}</ErrorLine>
+        {error ? <ErrorLine>{error}</ErrorLine> : expired && <Note tone="amber">Your session expired. Sign in again to continue.</Note>}
         <form onSubmit={(e) => { e.preventDefault(); send(form) }}>
           <label className="field">Email<input type="email" autoComplete="email" required {...field('email')} /></label>
           <label className="field">Password<input type="password" autoComplete="current-password" required {...field('password')} /></label>
@@ -58,7 +59,7 @@ export function Dashboard() {
   const bad = orders.filter((o) => o.integrity_status === 'MISMATCH')
   const down = error || scan.last_error
   const text = q.trim().toLowerCase().replace(/^#/, '')
-  const rows = orders.filter((o) => (status === 'ALL' || o.status === status) && (!text || String(o.order_id).includes(text) || o.address.toLowerCase().includes(text) || o.email.includes(text)))
+  const rows = orders.filter((o) => (status === 'ALL' || o.status === status) && (!text || String(o.order_id).includes(text) || o.address.toLowerCase().includes(text) || o.email.includes(text) || o.tx_hashes?.includes(text)))
   return (
     <main className="page">
       <h1 className="sr">Dashboard</h1>
@@ -98,14 +99,14 @@ export function Dashboard() {
             <div className="title">
               <h2>Orders</h2>
               <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="ALL">Status: All</option>{Object.keys(ORDER_STATUS).map((s) => <option key={s}>{s}</option>)}</select>
-              <input type="search" aria-label="Search orders" placeholder="Search order ID, address, email…" value={q} onChange={(e) => setQ(e.target.value)} />
+              <input type="search" aria-label="Search orders" placeholder="Search order ID, address, tx hash, email…" value={q} onChange={(e) => setQ(e.target.value)} />
               <span className="aside">{rows.length} of {orders.length} · newest first</span>
             </div>
             <div className="scroll"><table className="list">
               <thead><tr><th>Order</th><th>Buyer</th><th>Total</th><th>Amount (ETH)</th><th>Index · address</th><th>Status</th><th>Conf.</th></tr></thead>
               <tbody>{rows.slice(0, 50).map((o) => (
                 <tr key={o.order_id}>
-                  <td><strong>#{o.order_id}</strong></td><td>{o.email}</td><td>{usd(o.total_usd_cents)}</td><td><Mono wei={o.amount_eth_wei} /></td>
+                  <td><OrderLink id={o.order_id} /></td><td>{o.email}</td><td>{usd(o.total_usd_cents)}</td><td><Mono wei={o.amount_eth_wei} /></td>
                   <td className="mono" title={`${o.path} ${o.address}`}>{o.derivation_index} · {short(o.address)}</td><td><Badge code={o.status} raw /></td>
                   <td>{o.confirmations === null ? '–' : `${Math.min(o.confirmations, config.required)}/${config.required}`}</td>
                 </tr>
@@ -134,7 +135,7 @@ export function Transactions() {
   const [tab, setTab] = useState('all')
   const [picked, setPicked] = useState(null)
   if (!data) return <main className="page"><Loading error={error} retry={refresh} /></main>
-  const late = (t) => t.block_timestamp > t.expires_at
+  const late = (t) => t.timing === 'LATE'
   const match = { all: () => true, confirming: (t) => t.chain_status === 'CONFIRMING', confirmed: (t) => t.chain_status === 'CONFIRMED', dropped: (t) => t.chain_status === 'DROPPED', late, linked: (t) => t.case_id }
   const tabs = [['all', 'All'], ['confirming', 'Confirming'], ['confirmed', 'Confirmed'], ['dropped', 'Dropped'], ['late', 'Late'], ['linked', 'Linked to a case']].map(([k, l]) => [k, l, data.filter(match[k]).length])
   const rows = data.filter(match[tab])
@@ -152,7 +153,7 @@ export function Transactions() {
           return (
             <tr key={t.tx_id} className={t === tx ? 'picked' : ''}>
               <td><button type="button" className="text mono" aria-pressed={t === tx} title={t.tx_hash} onClick={() => setPicked(t.tx_id)}>{short(t.tx_hash)}</button></td>
-              <td><strong>#{t.order_id}</strong></td><td><Hash value={t.from_address} /></td><td><Mono wei={t.amount_wei} /></td>
+              <td><OrderLink id={t.order_id} /></td><td><Hash value={t.from_address} /></td><td><Mono wei={t.amount_wei} /></td>
               <td>{lost ? <s>{block(t.block_number)}</s> : block(t.block_number)}</td><td>{hms(t.block_timestamp)}</td><td><Timing t={t} /></td>
               <td>{lost ? '–' : <div className="mini-bar"><Bar value={n} total={config.required} tone={n >= config.required ? 'green' : 'blue'} label={`Confirmations of order ${t.order_id}`} /><b>{n}/{config.required}</b></div>}</td>
               <td><Tag tone={{ CONFIRMING: 'blue', CONFIRMED: 'green', DROPPED: 'red' }[t.chain_status]}>{t.chain_status}</Tag></td>
@@ -194,7 +195,7 @@ export function Cases() {
         <thead><tr><th>Case</th><th>Order</th><th>Amount due (ETH)</th><th>Original tx</th><th>Case status · refund address</th><th>Last email</th><th><span className="sr">Open</span></th></tr></thead>
         <tbody>{rows.map((c) => (
           <tr key={c.case_id}>
-            <td><strong>{caseId(c.case_id)}</strong><div><span className={`badge t-${c.case_type}`}>{c.case_type}</span></div></td><td>#{c.order_id}<div><Badge code={c.order_status} raw /></div></td>
+            <td><strong>{caseId(c.case_id)}</strong><div><span className={`badge t-${c.case_type}`}>{c.case_type}</span></div></td><td><OrderLink id={c.order_id} /><div><Badge code={c.order_status} raw /></div></td>
             <td><Mono wei={c.amount_wei} /></td><td>{c.confirmations === null ? '–' : `${c.confirmations}/${config.required}`}{!c.unlocked && <small>locked</small>}</td>
             <td><CaseBadge code={c.status} raw /><small className="mono">address: {c.refund_address_status}</small></td>
             <td>{c.last_email ? <small className="mono">{c.last_email.email_type}<br />{c.last_email.status.toLowerCase()} {c.last_email.sent_at && hms(c.last_email.sent_at)}</small> : '–'}</td>
@@ -298,6 +299,7 @@ export function CaseDetail() {
   const { case: kase, order, emails, fundsSafe, estimatedFeeWei } = data
   const act = (name, body = {}) => run(name, async () => setData(await api(`/merchant/cases/${id}/${name}`, body)))
   const { status } = kase
+  const refundable = status === 'NEEDS_REVIEW' && kase.case_type !== 'BALANCE_MISMATCH' && BigInt(kase.amount_wei) > BigInt(estimatedFeeWei)
   const live = order.transactions.filter((t) => t.chain_status !== 'DROPPED')
   const received = live.reduce((t, x) => t + BigInt(x.amount_wei), 0n)
   const at7 = { AWAITING_CONTACT: 3, AWAITING_REFUND_ADDRESS: 5, AWAITING_BUYER_CONFIRMATION: 5, AWAITING_MERCHANT_VERIFICATION: 7, REFUND_IN_PROGRESS: 8, REFUNDED: 11 }[status] ?? 0
@@ -326,7 +328,7 @@ export function CaseDetail() {
         <section className="card">
           <h1>Case {caseId(kase.case_id)}</h1>
           <p className="badges"><span className={`badge t-${kase.case_type}`}>{kase.case_type}</span> <CaseBadge code={status} raw /></p>
-          <p>Order #{order.order_id} <Badge code={order.status} raw /> · {order.email} · order value <Mono wei={order.amount_eth_wei} /> · received <Mono wei={received} /></p>
+          <p>Order <OrderLink id={order.order_id} /> <Badge code={order.status} raw /> · {order.email} · order value <Mono wei={order.amount_eth_wei} /> · received <Mono wei={received} /></p>
           <h2 className="label">Handling steps</h2>
           <Steps numbered items={steps} />
           <p className="hint">{error && 'Connection lost. '}Updated {hms(at / 1000)}, refreshes every 10 s.</p>
@@ -344,7 +346,7 @@ export function CaseDetail() {
           <section className="card">
             <h2 className="label">Emails</h2>
             {emails.length ? <table><tbody>{emails.map((e) => <tr key={e.notification_id}><td className="mono"><small>{e.email_type}</small></td><td><Tag tone={{ SENT: 'green', FAILED: 'red' }[e.status] ?? 'amber'}>{e.status}</Tag></td><td>{dayTime(e.sent_at ?? e.created_at)}</td></tr>)}</tbody></table> : <p>No email was sent for this case.</p>}
-            {BUYER_TURN.includes(status) && <button type="button" className="ghost small" disabled={busy} onClick={() => act('remind')}>Send reminder email</button>}
+            {(BUYER_TURN.includes(status) || (status === 'NEEDS_REVIEW' && kase.case_type === 'BALANCE_MISMATCH')) && <button type="button" className="ghost small" disabled={busy} onClick={() => act('remind')}>Send reminder email</button>}
           </section>
         </div>
         <div>
@@ -354,9 +356,58 @@ export function CaseDetail() {
             : status === 'NEEDS_REVIEW' ? <section className="card focus"><h2>Manual review</h2><Note tone="red">{kase.case_type === 'BALANCE_MISMATCH'
                 ? 'The address balance is higher than its recorded transactions, e.g. ETH sent by an exchange contract, which has no normal tx hash. The buyer enters a refund address on the order page.'
                 : BigInt(kase.amount_wei) === 0n ? 'A reorg removed this money from the chain, so there is nothing to refund.'
-                : 'The amount due is not larger than the gas fee, or a reorg just changed it. Settle it with the buyer by hand.'}</Note></section>
+                : refundable ? 'A reorg changed the money on this order. The amount due is still large enough to refund: ask the buyer for a refund address to continue.'
+                : 'The amount due is not larger than the gas fee, so a refund would send nothing. Settle it with the buyer by hand.'}</Note>
+              {refundable && <button type="button" className="blue wide" disabled={busy} onClick={() => act('resume')}>Ask the buyer for a refund address</button>}</section>
             : <><Verify kase={kase} order={order} fundsSafe={fundsSafe} act={act} busy={busy} /><RecordRefund kase={kase} order={order} fee={estimatedFeeWei} act={act} busy={busy} run={run} /></>}
         </div>
+      </div>
+    </main>
+  )
+}
+
+// Chi tiết một đơn (FR22): chủ shop biết khách mua gì để chuẩn bị hàng.
+export function MerchantOrder() {
+  const { id } = useParams()
+  const { data: order, error, at, refresh } = usePoll(`/merchant/orders/${id}`)
+  if (!order) return <main className="page"><Loading error={error} retry={refresh} /></main>
+  return (
+    <main className="page">
+      <p><Link to="/merchant">Back to dashboard</Link></p>
+      {!order.intact && <Note tone="red"><b>Address mismatch at index {order.derivation_index}.</b> The stored address differs from the one derived from xpub. The buyer cannot see it and refunds are blocked.</Note>}
+      <div className="cols-2">
+        <section className="card">
+          <div className="title"><h1>Order #{order.order_id}</h1><Badge code={order.status} raw /></div>
+          {order.status === 'COMPLETED' ? <Note tone="green"><b>Paid in full.</b> You can prepare these items.</Note> : <Note tone="amber"><b>Do not ship yet.</b> Only a COMPLETED order is fully paid and confirmed.</Note>}
+          <table>
+            <thead><tr><th>Product</th><th>Qty</th><th>Subtotal</th></tr></thead>
+            <tbody>
+              {order.items.map((i) => <tr key={i.product_id}><td><div className="item small"><img src={i.image_url} alt="" /><span>{i.name}</span></div></td><td>{i.quantity} × {usd(i.unit_price_usd_cents)}</td><td>{usd(i.unit_price_usd_cents * i.quantity)}</td></tr>)}
+              <tr className="sum"><td colSpan="2">Total</td><td><strong>{usd(order.total_usd_cents)}</strong></td></tr>
+            </tbody>
+          </table>
+          <p className="hint">{error && 'Connection lost. '}Updated {hms(at / 1000)}, refreshes every 10 s.</p>
+        </section>
+        <section className="card">
+          <h2 className="label">Order details</h2>
+          <dl>
+            <Row label="Buyer">{order.email}</Row>
+            <Row label="Paying from">{SOURCE[order.payment_source_type][2]}</Row>
+            <Row label="Created">{dayTime(order.created_at)}</Row>
+            <Row label="Deadline">{hms(order.expires_at)}</Row>
+            {order.completed_at && <Row label="Completed">{dayTime(order.completed_at)}</Row>}
+            <Row label="Amount"><Mono wei={order.amount_eth_wei} /> ETH</Row>
+            <Row label="Locked rate">1 ETH = {usd(order.exchange_rate_usd_cents)} · {order.rate_provider ?? 'FALLBACK'}</Row>
+            <Row label="Address"><Hash value={order.address} /> <CopyButton value={order.address} /></Row>
+            <Row label="HD path"><code>{order.path}</code></Row>
+          </dl>
+          <h2 className="label">Payments</h2>
+          {order.transactions.length ? <dl>{order.transactions.map((t) => <Row key={t.tx_id} label={<Hash value={t.tx_hash} />}><Mono wei={t.amount_wei} /> ETH · {t.chain_status === 'DROPPED' ? 'DROPPED' : `${Math.min(t.confirmations, order.required)}/${order.required}`} <Tag tone={t.timing === 'LATE' ? 'amber' : 'green'}>{t.timing}</Tag></Row>)}</dl> : <p>No transaction yet.</p>}
+          {order.cases.length > 0 && <>
+            <h2 className="label">Exception cases</h2>
+            {order.cases.map((c) => <p key={c.case_id}><Link to={`/merchant/cases/${c.case_id}`}>{caseId(c.case_id)}</Link> <CaseBadge code={c.status} raw /></p>)}
+          </>}
+        </section>
       </div>
     </main>
   )

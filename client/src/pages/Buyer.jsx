@@ -1,5 +1,5 @@
 import { QRCodeSVG } from 'qrcode.react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, useAction, usePoll } from '../api.js'
 import { BUYER_TURN, CASE_NAME, SOURCE, block, caseId, dayTime, ethFull, hms, mmss, usd, zone } from '../format.js'
@@ -29,6 +29,12 @@ export function Pay() {
   const [needsFunds, setNeedsFunds] = useState(null)
   const navigate = useNavigate()
   const again = useOrderAgain(order)
+  // Máy chủ vừa thấy tiền trong lúc khách đang mở trang này thì chuyển sang trang trạng thái.
+  const last = useRef(null)
+  useEffect(() => {
+    if (last.current === 'PENDING_PAYMENT' && !['PENDING_PAYMENT', 'EXPIRED'].includes(order?.status)) navigate(`/orders/${id}/status`, { replace: true })
+    last.current = order?.status ?? null
+  }, [order?.status])
   if (!order) return <main className="page"><Loading error={error} retry={refresh} /></main>
 
   const sent = (hash) => {
@@ -142,7 +148,7 @@ function StatusNote({ order, sent }) {
     case 'LATE_CONFIRMING': return <Note tone="purple">Paid after the deadline. You chose to keep the order and the Merchant accepted it at the <b>original locked rate</b>. Completes at {order.required}/{order.required}.</Note>
     case 'LATE_REFUND': return <Note tone="pink">The order is cancelled. The <b>full amount</b> will be refunded, minus the network fee.</Note>
     case 'NEEDS_REVIEW': return dropped
-      ? <Note tone="red">After a block change, your transaction is <b>no longer on the chain</b>. The order cannot complete automatically. The Merchant will review it and email you.</Note>
+      ? <Note tone="red">After a block change, your transaction is <b>no longer on the chain</b>. The order cannot complete automatically. The Merchant will review it. <b>Do not send a new payment to this address.</b> To buy now, create a new order.</Note>
       : <Note tone="red">The balance of this order’s address does not match a direct payment, for example a transfer through a contract. The Merchant is reviewing it.</Note>
     case 'COMPLETED': return <Note tone="green"><b>Payment complete.</b> {order.required}/{order.required} confirmations and the block hash still matches. Your order is being prepared.</Note>
     case 'REFUNDED': return <Note tone="green"><b>Refund sent.</b> The network fee was deducted from the refund.</Note>
@@ -161,7 +167,7 @@ function Confirmations({ order, live, error }) {
   </>
 }
 
-const Timing = ({ tx, order }) => (tx.block_timestamp <= order.expires_at ? <Tag tone="green">ON TIME</Tag> : <Tag tone="amber">LATE</Tag>)
+const Timing = ({ tx }) => (tx.timing === 'ON_TIME' ? <Tag tone="green">ON TIME</Tag> : <Tag tone="amber">LATE</Tag>)
 
 function StatusSteps({ order, live }) {
   const tx = live[0]
@@ -169,7 +175,7 @@ function StatusSteps({ order, live }) {
   const done = order.status === 'COMPLETED'
   return <Steps items={[
     ['done', 'Order created, rate locked', `${hms(order.created_at)} · 1 ETH = ${usd(order.exchange_rate_usd_cents)} · address index ${order.derivation_index}`],
-    tx ? ['done', `Payment seen in block ${block(tx.block_number)}`, `Block time ${hms(tx.block_timestamp)} – ${tx.block_timestamp <= order.expires_at ? 'before' : 'after'} the deadline ${hms(order.expires_at)}`]
+    tx ? ['done', `Payment seen in block ${block(tx.block_number)}`, `Block time ${hms(tx.block_timestamp)} – ${tx.timing === 'ON_TIME' ? 'on time' : 'late'}, deadline ${hms(order.expires_at)}`]
       : ['now', 'Payment seen in a block', 'We read new blocks every 10 s'],
     tx ? ['done', 'Amount checked', `Received ${ethFull(sum(live))} ETH, required ${ethFull(order.amount_eth_wei)} ETH (compared in wei)`] : ['todo', 'Amount checked', 'Compared in wei'],
     done ? ['done', `Confirmed ${order.required} / ${order.required}`, 'The block hash still matches'] : [tx ? 'now' : 'todo', `Confirming ${n} / ${order.required}`, `Block hash checked every 10 s; the order completes only at ${order.required}/${order.required}`],
@@ -283,7 +289,7 @@ export function OrderPage() {
   const sent = sessionStorage.getItem(sentKey(order))
   const pick = (c) => BUYER_TURN.includes(c.status) || (c.status === 'NEEDS_REVIEW' && c.case_type === 'BALANCE_MISMATCH')
   const cases = [...order.cases].sort((a, b) => pick(b) - pick(a) || b.case_id - a.case_id)
-  const offerAgain = ['EXPIRED', 'REFUNDED', 'LATE_REFUND'].includes(order.status)
+  const offerAgain = ['EXPIRED', 'REFUNDED', 'LATE_REFUND'].includes(order.status) || (order.status === 'NEEDS_REVIEW' && !live.length && !order.cases.length)
   const offline = error || order.scan.last_error
   const updated = <p className="hint" role="status">{offline && <b>We cannot reach the blockchain node. Status and count are kept, not reset. </b>}Last updated <Ago at={at} /> · latest block {block(order.scan.last_scanned_block)} · refreshes every 10 s.</p>
   const head = <div className="title"><h1>Order #{order.order_id}</h1><Badge code={order.status} />{!cases.length && <span className="aside">{usd(order.total_usd_cents)} · <span className="mono">{ethFull(order.amount_eth_wei)} ETH</span></span>}</div>
@@ -299,7 +305,7 @@ export function OrderPage() {
             <dl>
               <Row label="Required"><Eth wei={order.amount_eth_wei} /> ({usd(order.total_usd_cents)})</Row>
               <Row label="Received"><Eth wei={live.length ? sum(live) : cases[0].amount_wei} />{!live.length && ' (seen in the address balance)'}</Row>
-              {live.map((t) => <Row key={t.tx_id} label="Payment tx"><Hash value={t.tx_hash} /> · block {block(t.block_number)} <Timing tx={t} order={order} /></Row>)}
+              {live.map((t) => <Row key={t.tx_id} label="Payment tx"><Hash value={t.tx_hash} /> · block {block(t.block_number)} <Timing tx={t} /></Row>)}
             </dl>
             {newOrder}
             <Safety />
@@ -329,7 +335,7 @@ export function OrderPage() {
                 <Row label="To"><Hash value={order.address} /> (order #{order.order_id})</Row>
                 <Row label="Amount"><Eth wei={t.amount_wei} /></Row>
                 <Row label="Block">{t.chain_status === 'DROPPED' ? <Tag tone="red">DROPPED</Tag> : <>{block(t.block_number)} · <Hash value={t.block_hash} /></>}</Row>
-                <Row label="Block time">{hms(t.block_timestamp)} <Timing tx={t} order={order} /></Row>
+                <Row label="Block time">{hms(t.block_timestamp)} <Timing tx={t} /></Row>
               </dl>
             ))}
             {!order.transactions.length && <p>No transaction to <Hash value={order.address} /> yet.</p>}
@@ -342,6 +348,8 @@ export function OrderPage() {
     </main>
   )
 }
+
+const Again = ({ order }) => <button type="button" className="ghost small" onClick={useOrderAgain(order)}>Create new order</button>
 
 const GROUPS = {
   progress: ['PENDING_PAYMENT', 'RECEIVED', 'CONFIRMING', 'LATE_CONFIRMING', 'OVERPAID'],
@@ -373,7 +381,7 @@ export function Orders() {
     if (o.status === 'PENDING_PAYMENT') return ['Pay now', '/pay']
     if (o.cases.some((c) => ['AWAITING_REFUND_ADDRESS', 'AWAITING_BUYER_CONFIRMATION'].includes(c.status))) return ['Confirm refund address', '']
     if (o.status === 'LATE_REVIEW') return ['See options', '']
-    return [{ REFUNDED: 'View refund', COMPLETED: 'View order', EXPIRED: 'View order', NEEDS_REVIEW: 'Details & support' }[o.status] ?? 'View status', '']
+    return [{ REFUNDED: 'View refund', COMPLETED: 'View order', NEEDS_REVIEW: 'Details & support' }[o.status] ?? 'View status', '']
   }
   return (
     <main className="page">
@@ -386,12 +394,12 @@ export function Orders() {
             const [label, path] = step(o)
             return (
               <tr key={o.order_id}>
-                <td><strong>#{o.order_id}</strong><small>{dayTime(o.created_at)}</small></td>
+                <td><Link to={`/orders/${o.order_id}`}><strong>#{o.order_id}</strong></Link><small>{dayTime(o.created_at)}</small></td>
                 <td className="wrap">{o.items.map((i) => i.name + (i.quantity > 1 ? ` × ${i.quantity}` : '')).join(', ')}</td>
                 <td data-label="Total">{usd(o.total_usd_cents)}</td><td className="mono" data-label="ETH amount">{ethFull(o.amount_eth_wei)}</td>
                 <td><Badge code={o.status} /><small className="mono">{o.status}</small></td>
                 <td className="wrap">{turn(o) && <i className="alert" />}{meaning(o)}{o.cases.filter((c) => c.status !== 'LATE_ACCEPTED').map((c) => <div key={c.case_id}><CaseBadge code={c.status} /></div>)}</td>
-                <td><Link className={turn(o) ? 'button small' : 'button ghost small'} to={`/orders/${o.order_id}${path}`}>{label}</Link></td>
+                <td>{o.status === 'EXPIRED' ? <Again order={o} /> : <Link className={turn(o) ? 'button small' : 'button ghost small'} to={`/orders/${o.order_id}${path}`}>{label}</Link>}</td>
               </tr>
             )
           })}</tbody>

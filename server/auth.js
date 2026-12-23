@@ -8,6 +8,16 @@ const MAX_AGE = 12 * 3600
 const CODE_AGE = 600
 const CODE_GAP = 60
 const CODE_TRIES = 5
+const CODES_PER_HOUR = 5
+const LOGIN_TRIES = 10
+const HOUR = 3_600_000
+
+// Đếm theo khóa, xóa hết sau mỗi khoảng thời gian.
+function counter(windowMs) {
+  const hits = new Map()
+  setInterval(() => hits.clear(), windowMs).unref()
+  return { count: (key) => hits.get(key) ?? 0, add: (key) => hits.set(key, (hits.get(key) ?? 0) + 1), reset: (key) => hits.delete(key) }
+}
 
 export function createAuth({ db, mailer, config }) {
   // Khóa đổi mỗi lần khởi động: CSDL cũng được tạo lại nên phiên cũ không còn nghĩa.
@@ -26,12 +36,16 @@ export function createAuth({ db, mailer, config }) {
 
   // Mã 6 số gửi qua email, chứng minh khách đọc được hộp thư đó. Khóa: mục đích + email.
   const codes = new Map()
+  const codesSent = counter(HOUR)
+  const wrongLogins = counter(HOUR / 4)
   function issueCode(purpose, email, hash = null) {
     const key = `${purpose}:${email}`
     for (const [k, c] of codes) if (c.expires < now()) codes.delete(k)
     const wait = (codes.get(key)?.created ?? 0) + CODE_GAP - now()
     if (wait > 0) throw new ApiError(429, `We just sent a code. Wait ${wait} seconds to get a new one.`)
+    if (codesSent.count(email) >= CODES_PER_HOUR) throw new ApiError(429, 'Too many codes for this email. Try again in an hour.')
     if (codes.size >= 1000) throw new ApiError(503, 'Too many requests. Try again in a few minutes.')
+    codesSent.add(email)
     const code = String(randomInt(1_000_000)).padStart(6, '0')
     codes.set(key, { code, hash, tries: 0, created: now(), expires: now() + CODE_AGE })
     return { key, code }
@@ -47,9 +61,14 @@ export function createAuth({ db, mailer, config }) {
   }
 
   const cookieName = (role) => `shop_${role}`
+  // Chữ ký gồm cả mật khẩu đã băm: đổi mật khẩu là mọi phiên cũ hết hiệu lực.
+  const passwordHash = (role, id) => (role === 'buyer'
+    ? db.get('SELECT password_hash FROM customers WHERE customer_id = ?', id)
+    : db.get('SELECT password_hash FROM merchant_accounts WHERE merchant_id = ?', id))?.password_hash
+  const signSession = (role, id, payload) => sign(`${payload}.${passwordHash(role, id)}`)
   function startSession(req, res, role, id) {
     const payload = `${role}.${id}.${now() + MAX_AGE}`
-    res.cookie(cookieName(role), `${payload}.${sign(payload)}`, {
+    res.cookie(cookieName(role), `${payload}.${signSession(role, id, payload)}`, {
       httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge: MAX_AGE * 1000,
     })
   }
@@ -57,11 +76,11 @@ export function createAuth({ db, mailer, config }) {
     const entry = (req.headers.cookie ?? '').split('; ').find((c) => c.startsWith(cookieName(role) + '='))
     if (!entry) return null
     const parts = decodeURIComponent(entry.slice(cookieName(role).length + 1)).split('.')
-    if (parts.length !== 4) return null
-    const expected = Buffer.from(sign(parts.slice(0, 3).join('.')))
+    if (parts.length !== 4 || parts[0] !== role || !/^\d+$/.test(parts[1])) return null
+    const expected = Buffer.from(signSession(role, Number(parts[1]), parts.slice(0, 3).join('.')))
     const actual = Buffer.from(parts[3])
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null
-    return parts[0] === role && Number(parts[2]) > now() ? Number(parts[1]) : null
+    return Number(parts[2]) > now() ? Number(parts[1]) : null
   }
 
   const cleanEmail = (value) => {
@@ -72,7 +91,8 @@ export function createAuth({ db, mailer, config }) {
   const clean = (body) => {
     const email = cleanEmail(body?.email)
     const password = String(body?.password ?? '')
-    if (password.length < 8 || Buffer.byteLength(password) > 72) throw new ApiError(400, 'The password needs at least 8 characters.')
+    if (password.length < 8) throw new ApiError(400, 'The password needs at least 8 characters.')
+    if (Buffer.byteLength(password) > 72) throw new ApiError(400, 'The password is too long. Use at most 72 characters.')
     return { email, password }
   }
 
@@ -123,12 +143,19 @@ export function createAuth({ db, mailer, config }) {
       res.json({ email })
     },
     login: (role) => async (req, res) => {
-      const { email, password } = clean(req.body)
+      const email = cleanEmail(req.body?.email)
+      const password = String(req.body?.password ?? '')
+      const key = `${role}:${email}:${req.ip}`
+      if (wrongLogins.count(key) >= LOGIN_TRIES) throw new ApiError(429, 'Too many wrong passwords. Wait 15 minutes, then try again.')
       const row = role === 'buyer'
         ? db.get('SELECT customer_id AS id, password_hash FROM customers WHERE email = ?', email)
         : db.get('SELECT merchant_id AS id, password_hash FROM merchant_accounts WHERE email = ?', email)
       const ok = await bcrypt.compare(password, row?.password_hash ?? dummyHash)
-      if (!row || !ok) throw new ApiError(401, 'Incorrect email or password.')
+      if (!row || !ok) {
+        wrongLogins.add(key)
+        throw new ApiError(401, 'Incorrect email or password.')
+      }
+      wrongLogins.reset(key)
       startSession(req, res, role, row.id)
       res.json({ email })
     },
@@ -143,6 +170,10 @@ export function createAuth({ db, mailer, config }) {
         buyer: buyer && db.get('SELECT email FROM customers WHERE customer_id = ?', buyer)?.email,
         merchant: merchant && db.get('SELECT email FROM merchant_accounts WHERE merchant_id = ?', merchant)?.email,
       })
+    },
+    either: (req, res, next) => {
+      if (!readSession(req, 'buyer') && !readSession(req, 'merchant')) throw new ApiError(401, 'Your session expired. Sign in again to continue.')
+      next()
     },
     require: (role) => (req, res, next) => {
       const id = readSession(req, role)
