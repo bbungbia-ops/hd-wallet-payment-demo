@@ -1,7 +1,8 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, useAction } from '../api.js'
+import { detailsOf } from '../details.js'
 import { SOURCE, telegramName, usd } from '../format.js'
 import { flyToCart, releasePointer, trackPointer } from '../motion.js'
 import { useStore } from '../store.jsx'
@@ -22,8 +23,31 @@ const Smoke = () => (
 )
 const Icon = ({ d }) => <span className="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg></span>
 
+function ProductCard({ product: p }) {
+  const { cart, setQuantity } = useStore()
+  const page = `/products/${p.product_id}`
+  const add = (e) => {
+    setQuantity(p.product_id, (cart[p.product_id] ?? 0) + 1)
+    flyToCart(e.currentTarget.closest('li').querySelector('img'))
+  }
+  return (
+    <li onPointerMove={trackPointer} onPointerLeave={releasePointer}>
+      <Link className="photo" to={page} tabIndex={-1} aria-hidden="true"><img src={p.image_url} alt="" width="480" height="480" loading="lazy" /></Link>
+      <h3><Link to={page}>{p.name}</Link></h3>
+      <p>{p.description}</p>
+      <Link className="more" to={page} aria-label={`View details of ${p.name}`}>View details</Link>
+      <div className="buy">
+        <strong>{usd(p.price_usd_cents)}</strong>
+        <button type="button" className="text" aria-label={`Add ${p.name} to cart`} onClick={add}>
+          {cart[p.product_id] ? `In cart: ${cart[p.product_id]} · add one more` : 'Add to cart'}
+        </button>
+      </div>
+    </li>
+  )
+}
+
 export function Shop() {
-  const { products, cart, setQuantity, config } = useStore()
+  const { products, config } = useStore()
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const list = useRef(null)
@@ -32,10 +56,6 @@ export function Shop() {
   useEffect(() => { if (q) list.current?.scrollIntoView({ block: 'start' }) }, [!!q])
   const minutes = config.windowSec / 60
   const arch = (name, size) => <div className={`arch ${size}`}><img src={`/products/${name}.webp`} alt="" />{name === 'incense-burner' && <Smoke />}</div>
-  const add = (p) => (e) => {
-    setQuantity(p.product_id, (cart[p.product_id] ?? 0) + 1)
-    flyToCart(e.currentTarget.closest('li').querySelector('img'))
-  }
   const villages = VILLAGES.map(([name, craft, image]) => (
     <li key={name}><img src={`/products/${image}.webp`} alt="" loading="lazy" /><strong>{name}</strong><span>{craft}</span></li>
   ))
@@ -73,24 +93,75 @@ export function Shop() {
         </div>
         {!shown.length && <p>No product matches “{q}”. <button type="button" className="text" onClick={() => setParams({})}>Show all products</button></p>}
         <ul className="products">
-          {shown.map((p) => (
-            <li key={p.product_id} onPointerMove={trackPointer} onPointerLeave={releasePointer}>
-              <div className="photo"><img src={p.image_url} alt="" width="480" height="480" loading="lazy" /></div>
-              <h3>{p.name}</h3>
-              <p>{p.description}</p>
-              <div className="buy">
-                <strong>{usd(p.price_usd_cents)}</strong>
-                <button type="button" className="text" aria-label={`Add ${p.name} to cart`} onClick={add(p)}>
-                  {cart[p.product_id] ? `In cart: ${cart[p.product_id]} · add one more` : 'Add to cart'}
-                </button>
-              </div>
-            </li>
-          ))}
+          {shown.map((p) => <ProductCard key={p.product_id} product={p} />)}
         </ul>
       </section>
       <section className="villages">
         <div><p className="eyebrow">Seven villages, seven crafts</p><h2>Where our pieces come from</h2></div>
         <div className="marquee"><ul>{villages}</ul><ul aria-hidden="true">{villages}</ul></div>
+      </section>
+    </main>
+  )
+}
+
+export function Product() {
+  const { id } = useParams()
+  const { products } = useStore()
+  const product = products.find((p) => String(p.product_id) === id)
+  if (!product) return <main className="page"><section className="card"><h1>Product not found</h1><p><Link to="/#products">Back to all products</Link></p></section></main>
+  // key: chuyển sang sản phẩm khác thì số lượng đang chọn quay về 1.
+  return <ProductDetail key={id} product={product} />
+}
+
+function ProductDetail({ product: p }) {
+  const { products, cart, setQuantity, config } = useStore()
+  const [quantity, setCount] = useState(1)
+  const photo = useRef(null)
+  const inCart = cart[p.product_id] ?? 0
+  const room = 99 - inCart
+  const info = detailsOf(p)
+  const at = products.indexOf(p)
+  const others = [1, 2, 3].map((n) => products[(at + n) % products.length]).filter((o, i, all) => o !== p && all.indexOf(o) === i)
+  const add = () => {
+    setQuantity(p.product_id, inCart + quantity)
+    setCount(1)
+    flyToCart(photo.current)
+  }
+  return (
+    <main className="page">
+      <p><Link to="/#products">Back to all products</Link></p>
+      <div className="detail">
+        <img ref={photo} src={p.image_url} alt={p.name} width="900" height="900" />
+        <section>
+          <h1>{p.name}</h1>
+          <p className="lead">{p.description}</p>
+          <p className="price">{usd(p.price_usd_cents)}</p>
+          <p className="hint">You pay in ETH. The amount is calculated at checkout and locked for {config.windowSec / 60} minutes.</p>
+          <div className="add">
+            <div className="stepper">
+              <button type="button" aria-label="One less" disabled={quantity <= 1} onClick={() => setCount(quantity - 1)}>−</button>
+              <output aria-label="Quantity">{quantity}</output>
+              <button type="button" aria-label="One more" disabled={quantity >= room} onClick={() => setCount(quantity + 1)}>+</button>
+            </div>
+            <button type="button" disabled={room < 1} onClick={add}>Add to cart</button>
+            {inCart > 0 && <Link className="button ghost" to="/cart">View cart</Link>}
+          </div>
+          <p className="hint" role="status">{inCart > 0 && `${inCart} in your cart.`}</p>
+          {info && <>
+            <h2>How it is made</h2>
+            <p>{info.story}</p>
+            <dl className="specs">
+              <div><dt>Village</dt><dd>{info.village}, {info.place}</dd></div>
+              <div><dt>Craft</dt><dd>{info.craft}</dd></div>
+              <div><dt>Material</dt><dd>{info.material}</dd></div>
+              <div><dt>Care</dt><dd>{info.care}</dd></div>
+            </dl>
+          </>}
+        </section>
+      </div>
+      <section className="others">
+        <h2>More from the shop</h2>
+        <ul className="products">{others.map((o) => <ProductCard key={o.product_id} product={o} />)}</ul>
       </section>
     </main>
   )
@@ -111,7 +182,7 @@ export function Cart() {
           <thead><tr><th>Product</th><th>Unit price</th><th>Quantity</th><th>Subtotal</th><th><span className="sr">Remove</span></th></tr></thead>
           <tbody>{lines.map((l) => (
             <tr key={l.product_id}>
-              <td><div className="item"><img src={l.image_url} alt="" /><div><strong>{l.name}</strong><small>{l.description}</small></div></div></td>
+              <td><div className="item"><img src={l.image_url} alt="" /><div><strong><Link to={`/products/${l.product_id}`}>{l.name}</Link></strong><small>{l.description}</small></div></div></td>
               <td data-label="Unit price">{usd(l.price_usd_cents)}</td>
               <td data-label="Quantity"><div className="stepper">
                 <button type="button" aria-label={`One less ${l.name}`} onClick={() => setQuantity(l.product_id, l.quantity - 1)}>−</button>

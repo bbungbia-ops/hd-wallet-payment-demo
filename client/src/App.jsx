@@ -1,10 +1,10 @@
 import { useEffect } from 'react'
-import { Link, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { api } from './api.js'
 import { RequireBuyer, RequireMerchant, useStore } from './store.jsx'
 import { telegramName } from './format.js'
 import { MotionButton } from './ui.jsx'
-import { Cart, Checkout, Help, Login, Shop } from './pages/Shop.jsx'
+import { Cart, Checkout, Help, Login, Product, Shop } from './pages/Shop.jsx'
 import { Inbox, Orders, OrderPage, Pay } from './pages/Buyer.jsx'
 import { Simulator } from './pages/Simulator.jsx'
 import { CaseDetail, Cases, Dashboard, MerchantLogin, MerchantOrder, Transactions } from './pages/Merchant.jsx'
@@ -87,8 +87,15 @@ function Footer({ merchant }) {
 const NotFound = () => <main className="page"><section className="card"><h1>Page not found</h1><p><Link to="/">Back to shop</Link></p></section></main>
 
 export default function App() {
-  const { pathname } = useLocation()
-  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  const { pathname, hash } = useLocation()
+  const how = useNavigationType()
+  // Bấm nút quay lại của trình duyệt thì để trình duyệt trả về đúng chỗ đang xem.
+  useEffect(() => {
+    if (how === 'POP') return
+    const target = hash && document.getElementById(hash.slice(1))
+    if (target) target.scrollIntoView({ behavior: 'instant' })
+    else window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [pathname])
   const buyer = (page) => <RequireBuyer>{page}</RequireBuyer>
   const merchant = (page) => <RequireMerchant>{page}</RequireMerchant>
   const staff = pathname.startsWith('/merchant')
@@ -97,6 +104,7 @@ export default function App() {
     {!login && <Header merchant={staff} />}
     <Routes>
       <Route path="/" element={<Shop />} />
+      <Route path="/products/:id" element={<Product />} />
       <Route path="/help" element={<Help />} />
       <Route path="/cart" element={<Cart />} />
       <Route path="/login" element={<Login />} />
