@@ -67,7 +67,7 @@ export function Loading({ error, retry }) {
   if (!error) return <p className="loading" role="status">Loading…</p>
   return (
     <Note tone="red">
-      <p>{error.message}</p>
+      <h1 className="error-title">{error.message}</h1>
       {retry && <button type="button" className="ghost small" onClick={retry}>Try again</button>}
     </Note>
   )

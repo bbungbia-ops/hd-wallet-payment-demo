@@ -266,7 +266,7 @@ function CaseCard({ order, kase, live }) {
   const steps = [
     ['done', `Case opened – ${CASE_NAME[kase.case_type]}`, `${dayTime(kase.created_at)} · amount due ${ethFull(kase.amount_wei)} ETH`],
     ...(at || kase.status === 'LATE_ACCEPTED' ? [['done', config.emailCodes ? `Email to ${me.buyer}` : 'Message on your Emails page', 'Explains the case and the official Telegram channel']] : []),
-    ...(late ? [[state(2), 'Tell us your choice on Telegram', 'Keep, cancel or change product']] : []),
+    ...(late ? [[kase.status === 'LATE_ACCEPTED' ? 'done' : state(2), 'Tell us your choice on Telegram', 'Keep, cancel or change product']] : []),
   ]
   if (kase.status === 'LATE_ACCEPTED') steps.push(['done', 'Accepted by the Merchant', 'The order continues, no refund'])
   else if (at) steps.push(

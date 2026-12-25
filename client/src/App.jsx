@@ -84,11 +84,26 @@ function Footer({ merchant }) {
   )
 }
 
+const TITLES = [
+  [/^\/$/, 'Vietnamese handicrafts'], [/^\/help/, 'Help'], [/^\/cart/, 'Your cart'], [/^\/login/, 'Log in'], [/^\/checkout/, 'Checkout'],
+  [/^\/orders\/(\d+)\/pay/, 'Pay for order #$1'], [/^\/orders\/(\d+)/, 'Order #$1'], [/^\/orders/, 'My orders'], [/^\/inbox/, 'Emails'],
+  [/^\/merchant\/login/, 'Merchant sign in'], [/^\/merchant\/orders\/(\d+)/, 'Order #$1 · Merchant'], [/^\/merchant\/transactions/, 'Transactions'],
+  [/^\/merchant\/cases\/\d+/, 'Exception case'], [/^\/merchant\/cases/, 'Exception cases'], [/^\/merchant\/simulator/, 'Simulator'], [/^\/merchant/, 'Dashboard'],
+]
+const pageTitle = (pathname, products) => {
+  const product = products.find((p) => pathname === `/products/${p.product_id}`)
+  if (product) return product.name
+  const [pattern, text] = TITLES.find(([re]) => re.test(pathname)) ?? []
+  return text ? pathname.match(pattern)[0].replace(pattern, text) : 'Page not found'
+}
+
 const NotFound = () => <main className="page"><section className="card"><h1>Page not found</h1><p><Link to="/">Back to shop</Link></p></section></main>
 
 export default function App() {
   const { pathname, hash } = useLocation()
   const how = useNavigationType()
+  const { products } = useStore()
+  useEffect(() => { document.title = `${pageTitle(pathname, products)} · Mộc Lam` }, [pathname, products])
   // Bấm nút quay lại của trình duyệt thì để trình duyệt trả về đúng chỗ đang xem.
   useEffect(() => {
     if (how === 'POP') return
