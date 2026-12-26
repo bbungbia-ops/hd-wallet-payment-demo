@@ -47,12 +47,14 @@ export function createArchive({ db, config }) {
           readAll('shop_customers?select=*&order=email'),
           readAll('shop_orders?select=order_id,email,created_at,data&order=created_at.desc,run_id,order_id'),
         ])
+        // Ghi lại một dòng y nguyên để biết ngay lúc khởi động là còn ghi được (dự án đầy sẽ chỉ cho đọc).
+        if (customers.length) await request('shop_customers?on_conflict=email', { method: 'POST', body: [customers[0]] })
         for (const c of customers) {
           db.run('INSERT INTO customers (email, password_hash, created_at) VALUES (?, ?, ?)', c.email, c.password_hash, c.created_at)
           saved.set(`c:${c.email}`, JSON.stringify(c))
         }
         past = orders.map(({ data, ...row }) => ({ ...data, ...row, closed: !FINAL.includes(data.status) }))
-        console.log(`Đã nạp ${customers.length} tài khoản và ${past.length} đơn cũ từ Supabase.`)
+        console.log(`Đã nạp ${customers.length} tài khoản và ${past.length} đơn cũ từ Supabase${customers.length ? ', ghi được' : ''}.`)
         return
       } catch (error) {
         console.warn(`Không đọc được Supabase (lần ${attempt}): ${error.message}`)

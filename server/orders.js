@@ -204,7 +204,8 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
     const ship = parseShipping(shipping)
     if (!SOURCES.includes(sourceType)) throw new ApiError(400, 'Choose the wallet you will pay from.')
     if (!Array.isArray(items) || !items.length || items.length > 20) throw new ApiError(400, 'Your cart is empty.')
-    const lines = items.map(({ productId, quantity }) => {
+    const lines = items.map((item) => {
+      const { productId, quantity } = item ?? {}
       const product = Number.isInteger(productId) && db.get('SELECT * FROM products WHERE product_id = ?', productId)
       if (!product) throw new ApiError(400, 'A product is no longer available. Check your cart.')
       if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) throw new ApiError(400, 'Quantity must be between 1 and 99.')

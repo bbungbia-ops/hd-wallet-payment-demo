@@ -61,12 +61,18 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
   api.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
 
   const id = (value) => {
-    const n = Number(value)
+    const n = /^\d+$/.test(value) ? Number(value) : 0
     if (!Number.isSafeInteger(n) || n < 1) throw new ApiError(404, 'Not found.')
     return n
   }
+  // Liên kết trong thư cũ trỏ tới đơn của lần chạy trước: nói rõ thay vì báo không có đơn.
+  const rejectPast = (list, orderId) => {
+    if (list.some((o) => o.order_id === orderId)) throw new ApiError(410, `Order #${orderId} is from before the local network last restarted. Its saved record is under “Earlier orders”.`)
+  }
+  const emailOf = (customerId) => db.get('SELECT email FROM customers WHERE customer_id = ?', customerId).email
   const ownOrder = (req) => {
     const order = orders.getOrder(id(req.params.id))
+    if (order?.customer_id !== req.customerId) rejectPast(archive.past(emailOf(req.customerId)), id(req.params.id))
     if (!order || order.customer_id !== req.customerId) throw new ApiError(404, 'This order is not in your account.')
     return order
   }
@@ -116,7 +122,7 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
   })
   // Đơn của những lần chạy trước, đọc từ Supabase. Chỉ xem, vì chuỗi của chúng không còn.
   api.get('/orders/past', buyer, (req, res) =>
-    res.json(archive.past(db.get('SELECT email FROM customers WHERE customer_id = ?', req.customerId).email)))
+    res.json(archive.past(emailOf(req.customerId))))
   api.get('/shipping', buyer, (req, res) => res.json(orders.lastShipping(req.customerId)))
   api.post('/orders', buyer, rateLimit(20), async (req, res) => {
     const orderId = await orders.createOrder(req.customerId, req.body?.items, req.body?.sourceType, req.body?.shipping)
@@ -145,6 +151,7 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
   api.get('/merchant/orders/past', merchant, (req, res) => res.json(archive.past().slice(0, 200)))
   api.get('/merchant/orders/:id', merchant, (req, res) => {
     const order = orders.getOrder(id(req.params.id))
+    if (!order) rejectPast(archive.past(), id(req.params.id))
     if (!order) throw new ApiError(404, 'Order not found.')
     res.json({ ...withReorgs(orders.view(order, { merchant: true })), intact: orders.isIntact(order.order_id) })
   })

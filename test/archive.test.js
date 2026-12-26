@@ -63,7 +63,14 @@ test('khởi động lại: tài khoản còn, đơn cũ xem lại được, s�
     assert.equal(past.items[0].quantity, 2)
     assert.equal((await second.call('/orders', order, login.cookie)).body.orderId, 1002)
 
+    const old = await second.call('/orders/1001', undefined, login.cookie)
+    assert.equal(old.status, 410, 'liên kết tới đơn cũ được giải thích')
+    assert.match(old.body.error, /Earlier orders/)
+    assert.equal((await second.call('/orders', { ...order, items: [null] }, login.cookie)).status, 400)
+    assert.equal((await second.call('/orders/0x3ea', undefined, login.cookie)).status, 404)
+
     const other = await second.call('/register', binh)
+    assert.equal((await second.call('/orders/1001', undefined, other.cookie)).status, 404, 'người khác không biết đơn này có thật')
     assert.deepEqual((await second.call('/orders/past', undefined, other.cookie)).body, [], 'không thấy đơn của người khác')
     assert.equal((await second.call('/orders/past')).status, 401)
     assert.equal((await second.call('/merchant/orders/past', undefined, other.cookie)).status, 401)
