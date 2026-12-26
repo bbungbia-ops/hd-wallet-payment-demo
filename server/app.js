@@ -31,7 +31,7 @@ function rateLimit(max, windowMs = 60_000) {
   }
 }
 
-export function createApp({ db, chain, signer, addresses, orders, watcher, rates, telegram, support, mailer, config }) {
+export function createApp({ db, chain, signer, addresses, orders, watcher, rates, telegram, support, mailer, archive, config }) {
   const app = express()
   app.disable('x-powered-by')
   app.set('trust proxy', 1)
@@ -114,6 +114,9 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
       server_time: Math.floor(Date.now() / 1000),
     })))
   })
+  // Đơn của những lần chạy trước, đọc từ Supabase. Chỉ xem, vì chuỗi của chúng không còn.
+  api.get('/orders/past', buyer, (req, res) =>
+    res.json(archive.past(db.get('SELECT email FROM customers WHERE customer_id = ?', req.customerId).email)))
   api.get('/shipping', buyer, (req, res) => res.json(orders.lastShipping(req.customerId)))
   api.post('/orders', buyer, rateLimit(20), async (req, res) => {
     const orderId = await orders.createOrder(req.customerId, req.body?.items, req.body?.sourceType, req.body?.shipping)
@@ -139,6 +142,7 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
 
   // Merchant
   api.get('/merchant/dashboard', merchant, (req, res) => res.json(orders.dashboard()))
+  api.get('/merchant/orders/past', merchant, (req, res) => res.json(archive.past().slice(0, 200)))
   api.get('/merchant/orders/:id', merchant, (req, res) => {
     const order = orders.getOrder(id(req.params.id))
     if (!order) throw new ApiError(404, 'Order not found.')

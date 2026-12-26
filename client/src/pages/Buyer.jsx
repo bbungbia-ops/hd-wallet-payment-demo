@@ -5,7 +5,7 @@ import { api, useAction, usePoll } from '../api.js'
 import { BUYER_TURN, CASE_NAME, SOURCE, block, caseId, dayTime, ethFull, hms, mmss, usd, zone } from '../format.js'
 import { useCount } from '../motion.js'
 import { useStore } from '../store.jsx'
-import { Address, Ago, Badge, Bar, CaseBadge, CopyButton, DeliverTo, ErrorLine, Hash, Loading, Note, Row, Steps, Tabs, Tag, useNow } from '../ui.jsx'
+import { Address, Ago, Badge, Bar, CaseBadge, CopyButton, DeliverTo, ErrorLine, Hash, Loading, Note, PastOrders, Row, Steps, Tabs, Tag, useNow } from '../ui.jsx'
 import { fund, payWithMetaMask } from '../wallet.js'
 
 const sentKey = (order) => `sent:${order.address}`
@@ -359,6 +359,7 @@ const GROUPS = {
   done: ['COMPLETED', 'EXPIRED', 'REFUNDED'],
 }
 export function Orders() {
+  const { data: past } = usePoll('/orders/past', 0)
   const { data, error, at, refresh } = usePoll('/orders')
   const { config: { required } } = useStore()
   const [tab, setTab] = useState('all')
@@ -388,7 +389,7 @@ export function Orders() {
   return (
     <main className="page">
       <div className="title"><h1>My orders</h1><span className="aside">{error && 'Connection lost. '}Updated {hms(at / 1000)} · statuses come from our server after it reads the blockchain</span></div>
-      {!data.length ? <section className="card empty"><img src="/lotus.svg" alt="" width="96" /><p>You have no orders yet.</p><Link className="button" to="/">View products</Link></section> : <>
+      {!data.length ? <section className="card empty"><img src="/lotus.svg" alt="" width="96" /><p>{past?.length ? 'No current orders.' : 'You have no orders yet.'}</p><Link className="button" to="/">View products</Link></section> : <>
         <Tabs tabs={tabs} value={tab} onChange={setTab} />
         <div className="card scroll"><table className="list order-list">
           <thead><tr><th>Order</th><th>Items</th><th>Total</th><th>ETH amount</th><th>Status</th><th>What it means</th><th>Next step</th></tr></thead>
@@ -407,6 +408,7 @@ export function Orders() {
           })}</tbody>
         </table>{!rows.length && <p>No orders in this group.</p>}</div>
       </>}
+      <PastOrders orders={past} />
     </main>
   )
 }

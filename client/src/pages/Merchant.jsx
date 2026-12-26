@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import { api, useAction, usePoll } from '../api.js'
 import { BUYER_TURN, CASE_STATUS, LATE_CHOICE, ORDER_STATUS, SOURCE, block, caseId, dayTime, eth6, ethFull, hms, short, usd } from '../format.js'
 import { useStore } from '../store.jsx'
-import { Ago, Badge, Bar, CaseBadge, CopyButton, DeliverTo, ErrorLine, Hash, Loading, Note, Row, Steps, Tabs, Tag } from '../ui.jsx'
+import { Ago, Badge, Bar, CaseBadge, CopyButton, DeliverTo, ErrorLine, Hash, Loading, Note, PastOrders, Row, Steps, Tabs, Tag } from '../ui.jsx'
 
 const OrderLink = ({ id }) => <Link to={`/merchant/orders/${id}`}><strong>#{id}</strong></Link>
 const Mono = ({ wei }) => <span className="mono">{ethFull(wei)}</span>
@@ -48,6 +48,7 @@ const TILES = [
 ]
 
 export function Dashboard() {
+  const { data: past } = usePoll('/merchant/orders/past', 0)
   const { config } = useStore()
   const { data, error, at, refresh } = usePoll('/merchant/dashboard')
   const [status, setStatus] = useState('ALL')
@@ -123,6 +124,7 @@ export function Dashboard() {
           <Note>No “auto refund” anywhere: every refund is checked and signed by the Merchant.</Note>
         </aside>
       </div>
+      <PastOrders orders={past} merchant />
     </main>
   )
 }

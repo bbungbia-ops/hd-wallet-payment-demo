@@ -44,6 +44,15 @@ Thư gửi từ Gmail của shop qua Google Apps Script, vì Render gói miễn 
 
 Có `MAIL_URL` thì đăng ký phải nhập mã 6 số gửi qua email, có "Forgot password?", và các thư về đơn được gửi thật, lỗi thì thử lại tối đa 5 lần. Chưa có thì đăng ký không cần mã và thư chỉ hiện ở trang Emails.
 
+## Lưu lâu dài bằng Supabase
+
+Chuỗi Hardhat và đơn đang chạy nằm trong bộ nhớ. Supabase giữ thêm tài khoản khách (mật khẩu đã băm) và bản tóm tắt của mọi đơn, nên sau khi máy chủ khởi động lại khách vẫn đăng nhập được, và đơn cũ hiện ở mục **Earlier orders**. Đơn cũ chỉ xem được, vì chuỗi của chúng không còn.
+
+1. Tạo dự án Supabase miễn phí, chạy `supabase/schema.sql` trong SQL Editor.
+2. Điền `SUPABASE_URL` và `SUPABASE_SECRET_KEY` (khóa `sb_secret_…` trong Settings, API Keys) trên Render. Khóa này đọc được mọi dữ liệu, nên không đưa vào mã nguồn hay trình duyệt.
+
+Chưa có hai biến này thì web chạy như cũ. Dự án miễn phí bị tạm dừng sau khoảng một tuần không ai dùng: mở lại trên trang Supabase rồi khởi động lại máy chủ.
+
 ## Bot Telegram
 
 Một bot làm hai việc:
@@ -64,6 +73,7 @@ Cài đặt: tạo bot bằng `@BotFather`, điền `TELEGRAM_BOT_TOKEN` trên R
 | `server/watcher.js` | Payment Watcher: reorg, quét block, xác nhận, hết hạn, so số dư |
 | `server/orders.js` | Quy tắc đơn hàng, đối soát, hoàn tiền, năm ô tiền |
 | `server/db.js` | 10 bảng SQLite theo chương 7 của báo cáo |
+| `server/archive.js`, `supabase/schema.sql` | Lưu tài khoản và đơn cũ lên Supabase |
 | `server/rate.js`, `server/telegram.js` | Tỷ giá ETH từ các nguồn công khai, bot báo tin |
 | `server/mailer.js`, `server/emails.js`, `docs/gmail.gs` | Hàng đợi gửi email, nội dung thư, script chạy trên Gmail của shop |
 | `server/support.js` | Nội dung và luồng của bot hỗ trợ khách |
@@ -84,9 +94,10 @@ Cài đặt: tạo bot bằng `@BotFather`, điền `TELEGRAM_BOT_TOKEN` trên R
 | `MASTER_MNEMONIC` | sinh ngẫu nhiên | Mnemonic của ví ký. Không dùng ví thật |
 | `MERCHANT_EMAIL`, `MERCHANT_PASSWORD` | `owner@moclam.local`, sinh ngẫu nhiên | Đăng nhập trang chủ shop |
 | `BUYER_EMAIL`, `BUYER_PASSWORD` | trống | Tạo sẵn một tài khoản khách mỗi lần khởi động |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | trống | Kho lưu lâu dài |
 | `MAIL_URL` | trống | Địa chỉ Apps Script gửi email |
 
 ## Giới hạn
 
-- Dữ liệu và chuỗi nằm trong bộ nhớ, mất khi máy chủ khởi động lại. Gói miễn phí của Render ngủ sau 15 phút không có ai truy cập.
+- Chuỗi và đơn đang chạy nằm trong bộ nhớ, mất khi máy chủ khởi động lại; chưa nối Supabase thì tài khoản cũng mất. Gói miễn phí của Render ngủ sau 15 phút không có ai truy cập.
 - Ví ký của người bán chạy cùng máy chủ để tiện trình diễn. Khi nhận tiền thật, nó phải nằm ở thiết bị riêng.

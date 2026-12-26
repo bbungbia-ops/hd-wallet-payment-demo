@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMotion } from './motion.js'
-import { CASE_STATUS, ORDER_STATUS, hms, short } from './format.js'
+import { CASE_STATUS, ORDER_STATUS, dayTime, ethFull, hms, short, usd } from './format.js'
 
 export function useNow(ms = 1000) {
   const [now, setNow] = useState(Date.now())
@@ -83,3 +83,26 @@ export const Tabs = ({ tabs, value, onChange, tone = '' }) => (
     ))}
   </div>
 )
+
+// Đơn của những lần chạy trước của máy chủ. Chuỗi cũ không còn nên chỉ xem lại được.
+export function PastOrders({ orders, merchant }) {
+  if (!orders?.length) return null
+  return (
+    <section className="card past">
+      <h2>Earlier orders</h2>
+      <p className="hint">Saved records from before the local network last restarted. They are not part of the current balance.</p>
+      <div className="scroll"><table className="list order-list">
+        <thead><tr><th>Order</th><th>Items</th><th>Total</th><th>ETH amount</th><th>Status</th><th>{merchant ? 'Buyer · deliver to' : 'Deliver to'}</th></tr></thead>
+        <tbody>{orders.map((o) => (
+          <tr key={`${o.order_id}-${o.created_at}`}>
+            <td><strong>#{o.order_id}</strong><small>{dayTime(o.created_at)}</small></td>
+            <td className="wrap">{o.items.map((i) => i.name + (i.quantity > 1 ? ` × ${i.quantity}` : '')).join(', ')}</td>
+            <td data-label="Total">{usd(o.total_usd_cents)}</td><td className="mono" data-label="ETH amount">{ethFull(o.amount_eth_wei)}</td>
+            <td><Badge code={o.status} />{o.closed && <small>Closed when the network restarted</small>}</td>
+            <td className="wrap">{merchant && <>{o.email}<br /></>}{o.ship_name} · {o.ship_phone}<br />{o.ship_address}</td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+    </section>
+  )
+}

@@ -19,6 +19,8 @@ export const config = {
   telegramBotToken: (process.env.TELEGRAM_BOT_TOKEN || '').trim(),
   telegramChatId: (process.env.TELEGRAM_CHAT_ID || '').trim(),
   mailUrl: (process.env.MAIL_URL || '').trim(),
+  supabaseUrl: (process.env.SUPABASE_URL || '').trim().replace(/\/$/, ''),
+  supabaseKey: (process.env.SUPABASE_SECRET_KEY || '').trim(),
   merchantEmail: (process.env.MERCHANT_EMAIL || 'owner@moclam.local').trim().toLowerCase(),
   merchantPassword: process.env.MERCHANT_PASSWORD || '', // trống thì sinh ngẫu nhiên và in ra log
   // Tài khoản khách tạo sẵn mỗi lần khởi động, không bắt buộc.

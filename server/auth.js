@@ -29,7 +29,7 @@ export function createAuth({ db, mailer, config }) {
   const addCustomer = (email, hash) =>
     Number(db.run('INSERT INTO customers (email, password_hash, created_at) VALUES (?, ?, ?)', email, hash, now()).lastInsertRowid)
 
-  if (config.buyerEmail && config.buyerPassword) addCustomer(config.buyerEmail, bcrypt.hashSync(config.buyerPassword, COST))
+  if (config.buyerEmail && config.buyerPassword && !db.get('SELECT 1 FROM customers WHERE email = ?', config.buyerEmail)) addCustomer(config.buyerEmail, bcrypt.hashSync(config.buyerPassword, COST))
   const merchantPassword = config.merchantPassword || randomBytes(9).toString('base64url')
   if (!config.merchantPassword) console.log(`Chưa đặt MERCHANT_PASSWORD. Lần chạy này chủ shop đăng nhập bằng ${config.merchantEmail} / ${merchantPassword}`)
   db.run('INSERT INTO merchant_accounts (email, password_hash) VALUES (?, ?)', config.merchantEmail, bcrypt.hashSync(merchantPassword, COST))

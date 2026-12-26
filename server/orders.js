@@ -16,7 +16,7 @@ const now = () => Math.floor(Date.now() / 1000)
 export const SOURCES = ['METAMASK_SELF_CUSTODY', 'EXCHANGE', 'OTHER']
 const OPEN_REFUND = ['AWAITING_REFUND_ADDRESS', 'AWAITING_BUYER_CONFIRMATION', 'AWAITING_MERCHANT_VERIFICATION', 'REFUND_IN_PROGRESS']
 
-export function createOrderService({ db, addresses, provider, rates, merchantAlerts, onEmail = () => {}, config }) {
+export function createOrderService({ db, addresses, provider, rates, merchantAlerts, onEmail = () => {}, lastOrderId = 1000, config }) {
   const getOrder = (id) => db.get('SELECT * FROM orders WHERE order_id = ?', id)
   const getCase = (id) => db.get('SELECT * FROM refund_cases WHERE case_id = ?', id)
   const casesOf = (orderId) => db.all('SELECT * FROM refund_cases WHERE order_id = ? ORDER BY case_id', orderId)
@@ -218,8 +218,8 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
       const createdAt = now()
       const orderId = Number(
         db.run(
-          'INSERT INTO orders (order_id, customer_id, total_usd_cents, exchange_rate_usd_cents, rate_source, rate_provider, amount_eth_wei, payment_source_type, ship_name, ship_phone, ship_address, created_at, expires_at) VALUES ((SELECT COALESCE(MAX(order_id), 1000) + 1 FROM orders), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          customerId, total, rate.cents, rate.source, rate.provider, centsToWei(total, rate.cents).toString(), sourceType,
+          'INSERT INTO orders (order_id, customer_id, total_usd_cents, exchange_rate_usd_cents, rate_source, rate_provider, amount_eth_wei, payment_source_type, ship_name, ship_phone, ship_address, created_at, expires_at) VALUES ((SELECT COALESCE(MAX(order_id), ?) + 1 FROM orders), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          lastOrderId, customerId, total, rate.cents, rate.source, rate.provider, centsToWei(total, rate.cents).toString(), sourceType,
           ship.name, ship.phone, ship.address, createdAt, createdAt + config.paymentWindowSec,
         ).lastInsertRowid,
       )

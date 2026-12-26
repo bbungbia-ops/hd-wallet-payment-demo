@@ -524,3 +524,4 @@ figcaption { margin-top: 0.625rem; color: var(--muted); font-size: 0.875rem; lin
 .scroll { position: relative; }
 .card p { overflow-wrap: anywhere; }
 .error-title { margin: 0 0 0.75rem; font-size: 1.375rem; }
+.past { margin-top: 1.5rem; }
