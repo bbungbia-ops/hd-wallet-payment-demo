@@ -4,15 +4,11 @@ import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } 
 import { api, useAction } from '../api.js'
 import { detailsOf } from '../details.js'
 import { SOURCE, telegramName, usd } from '../format.js'
-import { flyToCart, releasePointer, trackPointer } from '../motion.js'
+import { Carousel } from '../Carousel.jsx'
+import { flyToCart, releasePointer, trackPointer, useMorph } from '../motion.js'
 import { useStore } from '../store.jsx'
 import { ErrorLine, MotionButton, Note } from '../ui.jsx'
 
-const VILLAGES = [
-  ['Bát Tràng', 'ceramics', 'crackle-vase'], ['Hạ Thái', 'lacquer', 'lacquer-box'], ['Ngũ Xã', 'bronze casting', 'incense-burner'],
-  ['Chuyên Mỹ', 'mother-of-pearl inlay', 'jewellery-box'], ['Quất Động', 'embroidery', 'embroidery'],
-  ['Vạn Phúc', 'silk weaving', 'silk-scarf'], ['Phú Vinh', 'rattan & bamboo', 'rattan-basket'],
-]
 // Gõ "bat trang" vẫn tìm ra "Bát Tràng".
 const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
 // Khói bay lên từ nắp lư hương.
@@ -26,16 +22,18 @@ const Icon = ({ d }) => <span className="icon"><svg viewBox="0 0 24 24" aria-hid
 function ProductCard({ product: p }) {
   const { cart, setQuantity } = useStore()
   const page = `/products/${p.product_id}`
+  const morph = useMorph()
+  const open = (e) => morph(e, e.currentTarget.closest('li').querySelector('img'), page)
   const add = (e) => {
     setQuantity(p.product_id, (cart[p.product_id] ?? 0) + 1)
     flyToCart(e.currentTarget.closest('li').querySelector('img'))
   }
   return (
     <li onPointerMove={trackPointer} onPointerLeave={releasePointer}>
-      <Link className="photo" to={page} tabIndex={-1} aria-hidden="true"><img src={p.image_url} alt="" width="480" height="480" loading="lazy" /></Link>
-      <h3><Link to={page}>{p.name}</Link></h3>
+      <Link className="photo" to={page} onClick={open} tabIndex={-1} aria-hidden="true"><img src={p.image_url} alt="" width="480" height="480" loading="lazy" /></Link>
+      <h3><Link to={page} onClick={open}>{p.name}</Link></h3>
       <p>{p.description}</p>
-      <Link className="more" to={page} aria-label={`View details of ${p.name}`}>View details</Link>
+      <Link className="more" to={page} onClick={open} aria-label={`View details of ${p.name}`}>View details</Link>
       <div className="buy">
         <strong>{usd(p.price_usd_cents)}</strong>
         <button type="button" className="text" aria-label={`Add ${p.name} to cart`} onClick={add}>
@@ -56,9 +54,6 @@ export function Shop() {
   useEffect(() => { if (q) list.current?.scrollIntoView({ block: 'start' }) }, [!!q])
   const minutes = config.windowSec / 60
   const arch = (name, size) => <div className={`arch ${size}`}><img src={`/products/${name}.webp`} alt="" />{name === 'incense-burner' && <Smoke />}</div>
-  const villages = VILLAGES.map(([name, craft, image]) => (
-    <li key={name}><img src={`/products/${image}.webp`} alt="" loading="lazy" /><strong>{name}</strong><span>{craft}</span></li>
-  ))
   return (
     <main>
       <section className="hero" onPointerMove={trackPointer} onPointerLeave={releasePointer}>
@@ -96,10 +91,7 @@ export function Shop() {
           {shown.map((p) => <ProductCard key={p.product_id} product={p} />)}
         </ul>
       </section>
-      <section className="villages">
-        <div><p className="eyebrow">Seven villages, seven crafts</p><h2>Where our pieces come from</h2></div>
-        <div className="marquee"><ul>{villages}</ul><ul aria-hidden="true">{villages}</ul></div>
-      </section>
+      <Carousel />
     </main>
   )
 }
@@ -128,7 +120,7 @@ function ProductDetail({ product: p }) {
     flyToCart(photo.current)
   }
   return (
-    <main className="page">
+    <main className="page" data-page={`/products/${p.product_id}`}>
       <p><Link to="/#products">Back to all products</Link></p>
       <div className="detail">
         <img ref={photo} src={p.image_url} alt={p.name} width="900" height="900" />
@@ -277,7 +269,17 @@ export function Checkout() {
   )
 }
 
-const Field = ({ label, ...rest }) => <label className="field">{label}<input required {...rest} /></label>
+// Ô mật khẩu có nút đèn: bật lên thì một vệt sáng quét qua và chữ hiện ra.
+function Field({ label, type, ...rest }) {
+  const [lit, setLit] = useState(false)
+  if (type !== 'password') return <label className="field">{label}<input required type={type} {...rest} /></label>
+  return (
+    <div className={lit ? 'secret lit' : 'secret'}>
+      <label className="field">{label}<input required type={lit ? 'text' : 'password'} {...rest} /></label>
+      <button type="button" className="text" aria-label={lit ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`} aria-pressed={lit} onClick={() => setLit(!lit)}>{lit ? 'Hide' : 'Show'}</button>
+    </div>
+  )
+}
 
 const MODES = {
   login: ['Log in', '/login'],

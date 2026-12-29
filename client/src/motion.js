@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useNavigate } from 'react-router-dom'
 
 // Chuyển động bật sẵn, kể cả khi máy đã tắt hiệu ứng (Windows hay tắt để chạy nhẹ):
 // chủ trang muốn người xem thấy nó. Nút tắt nằm ngay trang chủ và ở cuối mọi trang.
@@ -51,6 +52,23 @@ export function flyToCart(img) {
   ], { duration: 750, easing: 'cubic-bezier(0.45, 0.05, 0.4, 1)' })
   flight.onfinish = () => ghost.remove()
   flight.oncancel = () => ghost.remove()
+}
+
+// Mở trang chi tiết: chính tấm ảnh vừa bấm lớn dần thành ảnh của trang mới.
+export function useMorph() {
+  const navigate = useNavigate()
+  return (e, img, to) => {
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return // mở thẻ mới như thường
+    e.preventDefault()
+    if (!img || !document.startViewTransition || !motionOn()) return navigate(to)
+    img.style.viewTransitionName = 'product-photo'
+    const change = document.startViewTransition(async () => {
+      navigate(to)
+      for (let i = 0; i < 40 && !document.querySelector(`[data-page="${to}"]`); i++) await new Promise((done) => setTimeout(done, 10))
+      img.style.viewTransitionName = ''
+    })
+    change.ready.catch(() => {})
+  }
 }
 
 // Số đếm dần tới giá trị mới, cùng nhịp với thanh xác nhận.

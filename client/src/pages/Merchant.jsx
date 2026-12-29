@@ -47,6 +47,23 @@ const TILES = [
   ['B', 'On-chain balance', 'Live sum of balances of all order addresses. Not revenue.'],
 ]
 
+// Số dư trên chuỗi thuộc về ai: một thanh chia phần, cộng lại đúng bằng B.
+const PARTS = [['R', 'Confirmed revenue', '/merchant/transactions'], ['C', 'Still confirming'], ['P', 'Owed as refunds', '/merchant/cases'], ['U', 'Waiting for a decision', '/merchant/cases']]
+function BalanceBar({ totals }) {
+  const all = PARTS.reduce((sum, [key]) => sum + BigInt(totals[key]), 0n)
+  const share = (key) => (all ? Number((BigInt(totals[key]) * 1000n) / all) / 10 : 0)
+  const shown = PARTS.filter(([key]) => BigInt(totals[key]) > 0n)
+  return (
+    <section className="card owner">
+      <div className="title"><h2>Whose ETH is in the order addresses?</h2><span className="hint">Only the green part is yours to count as revenue</span></div>
+      {all > 0n
+        ? <div className="split-bar" aria-hidden="true">{shown.map(([key, name]) => <i key={key} className={key} style={{ flexGrow: Math.max(share(key), 1) }} title={`${name}: ${eth6(totals[key])} ETH, ${share(key)}%`} />)}</div>
+        : <p className="hint">No ETH yet. The bar fills in when the first payment is found.</p>}
+      <ul>{PARTS.map(([key, name, to]) => <li key={key} className={key}><i>{key}</i><div><span>{to ? <Link to={to}>{name}</Link> : name}</span><strong>{eth6(totals[key])} ETH</strong><small>{share(key)}%</small></div></li>)}</ul>
+    </section>
+  )
+}
+
 export function Dashboard() {
   const { data: past } = usePoll('/merchant/orders/past', 0)
   const { config } = useStore()
@@ -84,6 +101,7 @@ export function Dashboard() {
           </div>
         ))}
       </dl>
+      <BalanceBar totals={totals} />
       <section className="card balance">
         <h2>Balance check</h2>
         <p className="mono">B {ethFull(totals.B)} = R {ethFull(totals.R)} + C {ethFull(totals.C)} + P {ethFull(totals.P)} + U {ethFull(totals.U)} + residual {ethFull(totals.residual)}</p>
