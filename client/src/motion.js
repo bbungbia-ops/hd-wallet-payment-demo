@@ -61,6 +61,9 @@ export function useMorph() {
     if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return // mở thẻ mới như thường
     e.preventDefault()
     if (!img || !document.startViewTransition || !motionOn()) return navigate(to)
+    // Mỗi lúc chỉ một ảnh được mang tên này: từ trang chi tiết sang món khác thì ảnh cũ phải nhường.
+    const old = document.querySelector('.detail > img')
+    if (old) old.style.viewTransitionName = 'none'
     img.style.viewTransitionName = 'product-photo'
     const change = document.startViewTransition(async () => {
       navigate(to)
