@@ -1,13 +1,20 @@
 // Phần giới thiệu dài trên trang chi tiết. Đây là chữ tĩnh của giao diện, không nằm trong bảng products:
 // tên, giá, mô tả ngắn và ảnh vẫn chỉ có một nguồn là CSDL. Khóa là tên tệp ảnh.
 const VILLAGE = {
-  batTrang: ['Bát Tràng', 'Ceramics', 'south-east of central Hanoi, on the Red River'],
-  haThai: ['Hạ Thái', 'Lacquer', 'in the south of Hanoi'],
-  nguXa: ['Ngũ Xã', 'Bronze casting', 'beside Trúc Bạch Lake in central Hanoi'],
-  chuyenMy: ['Chuyên Mỹ', 'Mother-of-pearl inlay', 'in the south of Hanoi'],
-  quatDong: ['Quất Động', 'Embroidery', 'in the south of Hanoi'],
-  vanPhuc: ['Vạn Phúc', 'Silk weaving', 'in the south-west of Hanoi'],
-  phuVinh: ['Phú Vinh', 'Rattan and bamboo weaving', 'in the south-west of Hanoi'],
+  batTrang: ['Bát Tràng', 'Ceramics', 'south-east of central Hanoi, on the Red River',
+    'Records mention this pottery village as early as the fourteenth century.'],
+  haThai: ['Hạ Thái', 'Lacquer', 'in the south of Hanoi',
+    'Whole families here work in lacquer, from bowls and trays to paintings.'],
+  nguXa: ['Ngũ Xã', 'Bronze casting', 'beside Trúc Bạch Lake in central Hanoi',
+    'The name means five communes, after the five places its first bronze casters came from.'],
+  chuyenMy: ['Chuyên Mỹ', 'Mother-of-pearl inlay', 'in the south of Hanoi',
+    'Inlayers here cut each piece of shell to sit in its groove with no gap around it.'],
+  quatDong: ['Quất Động', 'Embroidery', 'in the south of Hanoi',
+    'By tradition the craft came here with Lê Công Hành, a seventeenth-century envoy honoured as the father of Vietnamese embroidery.'],
+  vanPhuc: ['Vạn Phúc', 'Silk weaving', 'in the south-west of Hanoi',
+    'On the bank of the Nhuệ River, the village traces its silk weaving back more than a thousand years.'],
+  phuVinh: ['Phú Vinh', 'Rattan and bamboo weaving', 'in the south-west of Hanoi',
+    'For more than four hundred years people here have woven rattan and bamboo into baskets, trays and furniture.'],
 }
 const DETAILS = {
   'crackle-vase': [VILLAGE.batTrang, 'Glazed ceramic',
@@ -42,6 +49,6 @@ const DETAILS = {
 export function detailsOf(product) {
   const found = DETAILS[product.image_url.split('/').pop().replace(/\.\w+$/, '')]
   if (!found) return null
-  const [[village, craft, place], material, story, care] = found
-  return { village, craft, place, material, story, care }
+  const [[village, craft, place, note], material, story, care] = found
+  return { village, craft, place, note, material, story, care }
 }
