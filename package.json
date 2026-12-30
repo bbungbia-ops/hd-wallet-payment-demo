@@ -5,7 +5,7 @@
   "description": "Nhóm 2 - Đề tài 1: cổng thanh toán ETH với ví HD (BIP32/39/44) cho shop đồ thủ công mỹ nghệ",
   "type": "module",
   "engines": {
-    "node": ">=22.13 <25"
+    "node": "^22.13 || ^24 || ^26"
   },
   "scripts": {
     "dev": "node --watch server/index.js",

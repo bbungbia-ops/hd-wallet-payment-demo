@@ -6,16 +6,64 @@ Mạng Ethereum là Hardhat (chainId 31337) chạy ngay trong máy chủ, tạo 
 
 ## Chạy trên máy
 
-Cần Node.js 22.13 trở lên.
+Các lệnh giống nhau trên Windows, macOS và Linux. Chỉ bước 3 cần Internet; cài xong thì web, thanh toán và Simulator chạy được cả khi mất mạng (tỷ giá khi đó là mức dự phòng 3.500 USD).
 
-```bash
-npm install
-npm run build
-npm start        # http://localhost:3000
-npm test         # chạy hệ thống thật với mọi tình huống thanh toán
+1. Cài Node.js bản LTS từ [nodejs.org](https://nodejs.org). Đã chạy thử với Node 22, 24 và 26; thấp nhất là 22.13. Kiểm tra bằng `node -v`.
+2. Giải nén file code (trên Windows: chuột phải, Extract All), rồi mở cửa sổ lệnh tại thư mục có file `package.json`. Trên Windows: mở thư mục đó, gõ `cmd` vào thanh địa chỉ của File Explorer, nhấn Enter.
+3. Cài thư viện và dựng giao diện, chỉ cần làm một lần:
+
+   ```
+   npm install
+   npm run build
+   ```
+
+4. Chạy:
+
+   ```
+   npm start
+   ```
+
+   Khi hiện dòng `Shop chạy ở http://localhost:3000`, mở địa chỉ đó bằng trình duyệt. Giữ nguyên cửa sổ lệnh trong lúc dùng, nhấn Ctrl + C để dừng.
+
+### Đăng nhập
+
+- **Khách:** bấm đăng ký ngay trên web, email nào cũng được, mật khẩu từ 8 ký tự.
+- **Chủ shop:** mở `http://localhost:3000/merchant`. Email và mật khẩu nằm trong dòng `Chưa đặt MERCHANT_PASSWORD…` ở cửa sổ lệnh; mật khẩu đổi sau mỗi lần chạy.
+
+Muốn mật khẩu cố định thì đặt trước khi chạy, trong cùng cửa sổ lệnh:
+
+```
+:: Windows (Command Prompt)
+set "MERCHANT_PASSWORD=mat-khau-tu-chon"
+npm start
 ```
 
-Khách tự đăng ký. Chủ shop vào `/merchant` bằng `MERCHANT_EMAIL` và `MERCHANT_PASSWORD`; chưa đặt mật khẩu thì máy chủ sinh một mật khẩu và in ra log lúc khởi động.
+```bash
+# macOS, Linux
+MERCHANT_PASSWORD=mat-khau-tu-chon npm start
+```
+
+Email khi đó là `owner@moclam.local`, đổi được bằng `MERCHANT_EMAIL`. Các biến khác ở mục [Biến môi trường](#biến-môi-trường) đặt theo cùng cách, không biến nào bắt buộc.
+
+### Chạy bộ kiểm thử
+
+```
+npm test
+```
+
+38 bài kiểm thử chạy hệ thống thật với các tình huống thanh toán, mất khoảng 1 phút. Kết quả đúng là `pass 38`, `fail 0`.
+
+### Khi gặp lỗi
+
+| Hiện tượng | Cách xử lý |
+|---|---|
+| PowerShell báo `running scripts is disabled on this system` | Dùng Command Prompt (`cmd`), hoặc gõ `npm.cmd` thay cho `npm` |
+| `npm` hoặc `node` không được nhận ra | Đóng cửa sổ lệnh rồi mở lại sau khi cài Node.js |
+| `ENOENT … package.json` | Cửa sổ lệnh chưa ở đúng thư mục có `package.json` |
+| `EADDRINUSE` | Cổng 3000 đang bận: tắt lần chạy trước, hoặc trên Windows gõ `set "PORT=3001"` rồi `npm start` |
+| Trang web báo `Cannot GET /` | Chưa chạy `npm run build` |
+| `ExperimentalWarning: SQLite` | Chỉ là cảnh báo của Node 22, bỏ qua được |
+| Windows Firewall hỏi quyền | Bấm Cancel cũng được, web vẫn mở trên chính máy đó |
 
 ## Kịch bản trình diễn
 
