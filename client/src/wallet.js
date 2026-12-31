@@ -34,7 +34,7 @@ export async function payFromLocalWallet(to, wei, chainId) {
 const fail = (message, code) => { throw Object.assign(new Error(message), { code }) }
 
 // Các trạng thái lỗi (a) đến (d) của W4: chưa cài, sai mạng, từ chối ký, không đủ ETH.
-export async function payWithMetaMask(order, chainId) {
+export async function payWithMetaMask(order, chainId, asked = false) {
   const { ethereum } = window
   if (!ethereum) fail('MetaMask was not found in this browser. Pay from any other wallet: scan the QR or copy the address and amount.', 'MISSING')
   const wanted = toQuantity(chainId)
@@ -60,6 +60,17 @@ export async function payWithMetaMask(order, chainId) {
       params: [{ from, to: order.address, value: toQuantity(BigInt(order.amount_eth_wei)) }],
     })
   } catch (error) {
+    // MetaMask từ 13.55 không gắn tài khoản vào mạng vừa thêm nên báo 4100: xin lại quyền rồi thử một lần nữa.
+    if (error.code === 4100 && !asked) {
+      try {
+        await ethereum.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] })
+      } catch (denied) {
+        if (denied.code !== 4001) throw denied
+        fail('You did not let MetaMask connect to this site. Nothing was sent; the order is unchanged.')
+      }
+      return payWithMetaMask(order, chainId, true)
+    }
+    if (error.code === 4100) fail('MetaMask has not allowed this account on Hardhat Local. Disconnect this site in MetaMask, then try again. Nothing was sent; the order is unchanged.')
     if (error.code === 4001) fail('You rejected the request in MetaMask. Nothing was sent; the order is unchanged.')
     if (error.code === -32002) fail('MetaMask is waiting for your answer to an earlier request. Open MetaMask to continue.')
     throw error

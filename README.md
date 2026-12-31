@@ -80,7 +80,7 @@ Giao diện viết bằng tiếng Anh như hình W0 đến W9 trong báo cáo. T
 
 ### Dùng MetaMask
 
-Bấm **Pay with MetaMask**, trang tự thêm mạng Hardhat Local và cho nạp 5 ETH của mạng này. Mỗi lần máy chủ khởi động lại, chuỗi được tạo mới: nếu MetaMask báo sai nonce, vào Settings, Advanced, Clear activity tab data.
+Bấm **Pay with MetaMask**, trang tự thêm mạng Hardhat Local và cho nạp 5 ETH của mạng này. Mỗi lần máy chủ khởi động lại, chuỗi được tạo mới: nếu MetaMask báo sai nonce, vào Settings, Developer tools, Delete activity and nonce data (bản cũ: Settings, Advanced, Clear activity tab data).
 
 ## Email
 
