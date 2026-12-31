@@ -76,8 +76,12 @@ export function Dashboard() {
   const ok = orders.filter((o) => o.integrity_status === 'OK').length
   const bad = orders.filter((o) => o.integrity_status === 'MISMATCH')
   const down = error || scan.last_error
-  const text = q.trim().toLowerCase().replace(/^#/, '')
-  const rows = orders.filter((o) => (status === 'ALL' || o.status === status) && (!text || String(o.order_id).includes(text) || o.address.toLowerCase().includes(text) || o.email.includes(text) || o.tx_hashes?.includes(text)))
+  // "#1003" chỉ tìm mã đơn. Toàn chữ số thì tìm mã đơn và email, vì địa chỉ ví có thể tình cờ chứa số đó.
+  const text = q.trim().toLowerCase()
+  const found = (o) => text.startsWith('#')
+    ? String(o.order_id).startsWith(text.slice(1))
+    : String(o.order_id).includes(text) || o.email.includes(text) || (!/^\d+$/.test(text) && (o.address.toLowerCase().includes(text) || o.tx_hashes?.includes(text)))
+  const rows = orders.filter((o) => (status === 'ALL' || o.status === status) && found(o))
   return (
     <main className="page">
       <h1 className="sr">Dashboard</h1>
