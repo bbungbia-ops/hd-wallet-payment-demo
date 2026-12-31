@@ -489,15 +489,18 @@ figcaption { margin-top: 0.625rem; color: var(--muted); font-size: 0.875rem; lin
 .owner li strong { font-size: 1.125rem; }
 .owner li small { color: var(--muted); font-size: 0.875rem; }
 
+.selected .badge { white-space: normal; overflow-wrap: anywhere; }
+
 @media (max-width: 75rem) {
   .bar { flex-wrap: wrap; }
   .bar .search { order: 5; flex: 1 1 100%; }
   .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .cols-dash, .cols-pay, .cols-status { grid-template-columns: minmax(0, 1fr); }
+  .cols-cart, .cols-dash, .cols-pay, .cols-status { grid-template-columns: minmax(0, 1fr); }
   .cols-case, .cols-merchant { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sim { grid-template-columns: 1fr; }
 }
 @media (max-width: 58rem) {
+  .counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hero { grid-template-columns: 1fr; min-height: 0; }
   .arches.right { display: none; }
   .arches.left { justify-content: center; padding-top: 2.5rem; }
@@ -510,7 +513,7 @@ figcaption { margin-top: 0.625rem; color: var(--muted); font-size: 0.875rem; lin
   .foot-in, .selected { grid-template-columns: 1fr 1fr; }
   .detail { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
   .detail > img { position: static; }
-  .cols-cart, .cols-2, .cols-case, .cols-merchant, .login, .staff { grid-template-columns: minmax(0, 1fr); }
+  .cols-2, .cols-case, .cols-merchant, .login, .staff { grid-template-columns: minmax(0, 1fr); }
   .login { grid-template-rows: auto 1fr auto; }
   .login-side { padding-block: 2.5rem; }
   .balance { grid-template-columns: minmax(0, 1fr); justify-items: start; }
@@ -531,7 +534,7 @@ figcaption { margin-top: 0.625rem; color: var(--muted); font-size: 0.875rem; lin
   .ring-story { gap: 0.75rem; }
   .ring-story > div { min-height: 16rem; }
   .ring .ring-item { width: 11rem; height: 15rem; margin: -7.5rem 0 0 -5.5rem; }
-  .tiles, .counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tile.R { grid-column: 1 / -1; }
   .tile { padding: 1rem; }
   .tile dd .mono { font-size: 1.3125rem; }
@@ -547,6 +550,13 @@ figcaption { margin-top: 0.625rem; color: var(--muted); font-size: 0.875rem; lin
   .order-list tr { display: block; padding-block: 0.75rem; border-bottom: 1px solid var(--line); }
   .order-list td { display: block; padding: 0.25rem 0.5rem; border: 0; }
   .order-list td[data-label]::before { content: attr(data-label) ': '; color: var(--muted); font-family: var(--body); }
+  th, td { padding-inline: 0.5rem; }
+  .item.small { flex-wrap: wrap; gap: 0.25rem 0.75rem; }
+  td.mono small { overflow-wrap: anywhere; }
+}
+/* Giỏ hàng xếp dọc theo bề rộng của thẻ, không theo bề rộng màn hình, để nút Remove không bị che. */
+.cols-cart > section { container-type: inline-size; }
+@container (max-width: 37rem) {
   .cart-table thead { display: none; }
   .cart-table tr { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid var(--line); padding-block: 0.5rem; }
   .cart-table td { display: flex; align-items: center; justify-content: space-between; grid-column: 1 / -1; padding: 0.25rem 0; border: 0; }
