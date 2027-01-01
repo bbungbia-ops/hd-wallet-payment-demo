@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from 'react'
+import { useEffect } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { api } from './api.js'
 import { LoginNotice, RequireBuyer, Toast } from './Account.jsx'
@@ -12,7 +12,7 @@ import { CaseDetail, Cases, Dashboard, MerchantLogin, MerchantOrder, Transaction
 const Brand = ({ merchant }) => (
   <Link to={merchant ? '/merchant' : '/'} className="brand">
     <img src="/favicon.svg" alt="" width="40" height="40" />
-    <span><b>MỘC LAM</b><small>{merchant ? 'Merchant console' : 'VIETNAMESE CRAFT'}</small></span>
+    <span><b>MỘC LAM</b><small>{merchant ? 'Merchant console' : 'Vietnamese craft'}</small></span>
   </Link>
 )
 
@@ -122,7 +122,6 @@ export default function App() {
   const merchant = (page) => <RequireMerchant>{page}</RequireMerchant>
   const staff = pathname.startsWith('/merchant')
   const login = pathname === '/login'
-  useLayoutEffect(() => { document.documentElement.classList.toggle('merchant', staff) }, [staff])
   return <>
     {!login && <Header merchant={staff} />}
     <Routes>
