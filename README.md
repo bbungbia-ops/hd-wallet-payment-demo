@@ -52,7 +52,7 @@ Email khi đó là `owner@moclam.local`, đổi được bằng `MERCHANT_EMAIL`
 npm test
 ```
 
-38 bài kiểm thử chạy hệ thống thật với các tình huống thanh toán, mất khoảng 1 phút. Kết quả đúng là `pass 38`, `fail 0`.
+39 bài kiểm thử chạy hệ thống thật với các tình huống thanh toán, mất khoảng 1 phút. Kết quả đúng là `pass 39`, `fail 0`.
 
 ### Khi gặp lỗi
 
