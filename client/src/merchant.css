@@ -54,7 +54,7 @@ html.merchant {
   .brand small { font: 400 0.875rem/1 var(--body); }
   /* Khung chọn bằng bàn phím là nền sáng hơn, để không chồng lên vạch của trang đang mở. */
   .bar nav a:focus-visible { outline: 0; background: #4a2c1f; box-shadow: 0 0 0 0.5rem #4a2c1f; }
-  .foot-in.slim { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0.5rem 2rem; padding-block: 1.25rem; }
+  .foot-in.slim { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 2rem; padding-block: 1.25rem; }
   .staff { background: none; }
   .staff .drum { display: none; }
   .staff .card { color: inherit; }

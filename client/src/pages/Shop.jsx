@@ -8,7 +8,7 @@ import { SOURCE, telegramName, usd } from '../format.js'
 import { Carousel } from '../Carousel.jsx'
 import { releasePointer, trackPointer, useMorph } from '../motion.js'
 import { MAX_QUANTITY, useStore } from '../store.jsx'
-import { ErrorLine, MotionButton, Note, Stepper } from '../ui.jsx'
+import { ErrorLine, Note, Stepper } from '../ui.jsx'
 
 // Gõ "bat trang" vẫn tìm ra "Bát Tràng".
 const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
@@ -64,7 +64,6 @@ export function Shop() {
           <a className="button gold" href="#products">View products</a>
         </div>
         <div className="arches right">{arch('rattan-basket', 'low')}{arch('blue-vase', 'tall')}</div>
-        <MotionButton />
       </section>
       <ul className="promises">
         <li><Icon d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z" /><div><strong>Rate locked {minutes} min</strong><p>The ETH amount is fixed when your order is created.</p></div></li>

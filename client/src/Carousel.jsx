@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { detailsOf } from './details.js'
-import { useMorph, useMotion } from './motion.js'
+import { useMorph } from './motion.js'
 import { useStore } from './store.jsx'
 
 const STEP = 150 // kéo ngang bao nhiêu px thì sang làng kế
@@ -9,7 +9,6 @@ const STEP = 150 // kéo ngang bao nhiêu px thì sang làng kế
 // Người xem đứng giữa vòng, làng ở giữa bước ra trước, hai bên cong về phía người xem.
 export function Carousel() {
   const { products } = useStore()
-  const [motion] = useMotion()
   const open = useMorph()
   const [at, setAt] = useState(0)
   const [held, setHeld] = useState(false)
@@ -20,10 +19,10 @@ export function Carousel() {
   const n = villages.length
   const turn = (by) => setAt((i) => (i + by + n) % n)
   useEffect(() => {
-    if (!motion || held || n < 2) return
+    if (held || n < 2) return
     const timer = setInterval(() => { if (!document.hidden) turn(1) }, 4500)
     return () => clearInterval(timer)
-  }, [motion, held, n, at])
+  }, [held, n, at])
   if (!n) return null
   const village = villages[at]
   const p = village.product
