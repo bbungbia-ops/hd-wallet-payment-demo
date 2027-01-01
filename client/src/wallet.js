@@ -18,16 +18,20 @@ export function localWallet(chainId) {
   return new Wallet(key, getProvider(chainId))
 }
 
-export async function fund(address, chainId) {
-  const { txHash } = await api('/network/faucet', { address })
+const GAS_RESERVE = 10n ** 15n // dư cho phí gas của một giao dịch chuyển ETH
+
+// Số ETH thử đủ cho một lần nạp: gấp rưỡi số tiền đơn (thử được cả trả dư) cộng phí gas, ít nhất 5 ETH.
+export const topUpEth = (wei) => Math.max(5, Number((BigInt(wei) * 3n) / 2n / 10n ** 18n) + 1)
+
+export async function fund(address, eth, chainId) {
+  const { txHash } = await api('/network/faucet', { address, eth })
   await getProvider(chainId).waitForTransaction(txHash, 1, 20_000)
 }
 
 // Trả bằng ví thử: tự nạp ETH thử nếu ví chưa đủ, rồi ký và gửi ngay trong trình duyệt.
 export async function payFromLocalWallet(to, wei, chainId) {
   const wallet = localWallet(chainId)
-  const reserve = 10n ** 16n
-  for (let i = 0; i < 20 && (await wallet.provider.getBalance(wallet.address)) < BigInt(wei) + reserve; i++) await fund(wallet.address, chainId)
+  if ((await wallet.provider.getBalance(wallet.address)) < BigInt(wei) + GAS_RESERVE) await fund(wallet.address, topUpEth(wei), chainId)
   return (await wallet.sendTransaction({ to, value: BigInt(wei) })).hash
 }
 
@@ -54,7 +58,7 @@ export async function payWithMetaMask(order, chainId, asked = false) {
     }
     // Đọc số dư từ chính máy chủ này để biết MetaMask có trỏ đúng mạng local không.
     const balance = await getProvider(chainId).getBalance(from)
-    if (balance <= BigInt(order.amount_eth_wei)) fail('MetaMask: insufficient funds for amount + gas fee. Nothing was sent; the order is unchanged.', { needsFunds: from })
+    if (balance < BigInt(order.amount_eth_wei) + GAS_RESERVE) fail('MetaMask: insufficient funds for amount + gas fee. Nothing was sent; the order is unchanged.', { needsFunds: from })
     return await ethereum.request({
       method: 'eth_sendTransaction',
       params: [{ from, to: order.address, value: toQuantity(BigInt(order.amount_eth_wei)) }],

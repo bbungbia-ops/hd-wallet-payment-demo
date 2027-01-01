@@ -6,7 +6,7 @@ import { BUYER_TURN, CASE_NAME, SOURCE, block, caseId, dayTime, ethFull, hms, mm
 import { useCount } from '../motion.js'
 import { useStore } from '../store.jsx'
 import { Address, Ago, Badge, Bar, CaseBadge, CopyButton, DeliverTo, ErrorLine, Hash, Loading, Note, PastOrders, Row, Steps, Tabs, Tag, useNow } from '../ui.jsx'
-import { fund, payWithMetaMask } from '../wallet.js'
+import { fund, payWithMetaMask, topUpEth } from '../wallet.js'
 
 const sentKey = (order) => `sent:${order.address}`
 const Eth = ({ wei }) => <span className="mono">{ethFull(wei)} ETH</span>
@@ -50,7 +50,7 @@ export function Pay() {
       throw e
     }
   })
-  const topUp = () => run('fund', async () => { await fund(needsFunds, config.chainId); setNeedsFunds(null) })
+  const topUp = () => run('fund', async () => { await fund(needsFunds, topUpEth(order.amount_eth_wei), config.chainId); setNeedsFunds(null) })
   const pending = order.status === 'PENDING_PAYMENT'
   const open = pending && left > 0
   const uri = `ethereum:${order.address}@${config.chainId}?value=${order.amount_eth_wei}`
@@ -79,7 +79,7 @@ export function Pay() {
               </div>
               <p className="hint">MetaMask fills in the address and amount; you only confirm and sign. The second button only opens the status page – it does not mark the order as paid.</p>
               <ErrorLine>{payError}</ErrorLine>
-              {needsFunds && <button type="button" className="blue" disabled={!!busy} onClick={topUp}>{busy === 'fund' ? 'Sending…' : 'Get 5 ETH on Hardhat Local'}</button>}
+              {needsFunds && <button type="button" className="blue" disabled={!!busy} onClick={topUp}>{busy === 'fund' ? 'Sending…' : `Get ${topUpEth(order.amount_eth_wei)} ETH on Hardhat Local`}</button>}
             </div>
             <figure>
               <div className="qr"><QRCodeSVG value={uri} size={208} fgColor="#241812" title="Payment QR code" /></div>

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { JsonRpcProvider, Wallet, parseEther } from 'ethers'
+import { topUpEth } from '../client/src/wallet.js'
 import { start } from '../server/start.js'
 
 // Chạy hệ thống thật (chuỗi Hardhat, API, watcher) với block và chu kỳ quét nhanh hơn.
@@ -80,7 +81,7 @@ before(async () => {
   wallet = Wallet.createRandom().connect(provider)
   assert.equal((await buyer('/login', { email: 'khach@example.com', password: 'matkhau-khach' })).status, 200)
   assert.equal((await merchant('/merchant/login', { email: 'shop@example.com', password: 'matkhau-shop' })).status, 200)
-  for (let i = 0; i < 3; i++) await buyer('/network/faucet', { address: wallet.address })
+  await buyer('/network/faucet', { address: wallet.address, eth: 15 })
   await until(async () => (await provider.getBalance(wallet.address)) === parseEther('15'), 'nhận ETH thử')
 })
 after(async () => {
@@ -99,6 +100,20 @@ test('trả đủ: CONFIRMING rồi COMPLETED khi đủ 40 xác nhận', async (
   assert.ok(done.transactions[0].confirmations >= 40)
   const { totals } = await assertBalanced()
   assert.equal(totals.R, order.amount_eth_wei)
+})
+
+test('mua số lượng lớn: nhận 999 cái, một lần nạp đủ trả cả đơn', async () => {
+  const create = (quantity) => app.orders.createOrder(1, [{ productId: 1, quantity }], 'METAMASK_SELF_CUSTODY', shipping)
+  for (const bad of [0, 1000, 1.5, '100']) await assert.rejects(create(bad), /between 1 and 999/, `số lượng ${bad}`)
+  const order = (await buyer('/orders/' + (await create(999)))).body
+  assert.equal(order.items[0].quantity, 999)
+  const fresh = Wallet.createRandom()
+  for (const eth of [0, -1, 2.5, '7', 10_001]) assert.equal((await buyer('/network/faucet', { address: fresh.address, eth })).status, 400, `nạp ${eth}`)
+  const eth = topUpEth(order.amount_eth_wei)
+  await buyer('/network/faucet', { address: fresh.address, eth })
+  await until(async () => (await provider.getBalance(fresh.address)) === parseEther(String(eth)), 'nạp một lần')
+  assert.ok(parseEther(String(eth)) > BigInt(order.amount_eth_wei))
+  assert.equal(topUpEth(parseEther('0.055')), 5)
 })
 
 test('trả thiếu: không cho bù, tiền đến sau cộng vào khoản hoàn, hoàn toàn bộ', async () => {

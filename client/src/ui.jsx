@@ -25,6 +25,24 @@ export function Bar({ value, total, tone = 'blue', label }) {
   )
 }
 
+// Gõ thẳng số lượng hoặc bấm −/+. Số chưa hợp lệ (để trống, 0) chỉ nằm trong ô; rời ô thì hiện lại số đang có.
+export function Stepper({ value, min, max, onChange, name = '' }) {
+  const [draft, setDraft] = useState(null)
+  const type = (e) => {
+    const n = Math.min(max, Number(e.target.value.replace(/\D/g, '')))
+    setDraft(n > 0 ? null : e.target.value.replace(/\D/g, ''))
+    if (n > 0) onChange(n)
+  }
+  return (
+    <div className="stepper">
+      <button type="button" aria-label={`One less ${name}`.trim()} disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
+      <input inputMode="numeric" autoComplete="off" aria-label={`Quantity ${name}`.trim()} disabled={max < 1} value={draft ?? value}
+        onChange={type} onFocus={(e) => e.target.select()} onBlur={() => setDraft(null)} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
+      <button type="button" aria-label={`One more ${name}`.trim()} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button>
+    </div>
+  )
+}
+
 export function MotionButton() {
   const [on, toggle] = useMotion()
   return <button type="button" className="text gold motion" onClick={toggle}>{on ? 'Pause animations' : 'Play animations'}</button>

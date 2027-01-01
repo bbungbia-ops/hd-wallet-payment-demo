@@ -199,7 +199,10 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
     return value.toLowerCase()
   }
   api.post('/network/faucet', auth.either, rateLimit(60), async (req, res) => {
-    res.json({ txHash: await chain.sendFromFunder({ to: parseTo(req.body?.address), value: parseEther('5') }) })
+    const to = parseTo(req.body?.address)
+    const eth = req.body?.eth ?? 5
+    if (!Number.isInteger(eth) || eth < 1 || eth > 10_000) throw new ApiError(400, 'Invalid amount.')
+    res.json({ txHash: await chain.sendFromFunder({ to, value: parseEther(String(eth)) }) })
   })
 
   // Trang Simulator của chủ shop: tạo các tình huống thanh toán và sự cố mạng trên mạng local.

@@ -7,8 +7,8 @@ import { detailsOf } from '../details.js'
 import { SOURCE, telegramName, usd } from '../format.js'
 import { Carousel } from '../Carousel.jsx'
 import { releasePointer, trackPointer, useMorph } from '../motion.js'
-import { useStore } from '../store.jsx'
-import { ErrorLine, MotionButton, Note } from '../ui.jsx'
+import { MAX_QUANTITY, useStore } from '../store.jsx'
+import { ErrorLine, MotionButton, Note, Stepper } from '../ui.jsx'
 
 // Gõ "bat trang" vẫn tìm ra "Bát Tràng".
 const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
@@ -108,7 +108,7 @@ function ProductDetail({ product: p }) {
   const [quantity, setCount] = useState(1)
   const photo = useRef(null)
   const inCart = cart[p.product_id] ?? 0
-  const room = 99 - inCart
+  const room = MAX_QUANTITY - inCart
   const info = detailsOf(p)
   const at = products.indexOf(p)
   const others = [1, 2, 3].map((n) => products[(at + n) % products.length]).filter((o, i, all) => o !== p && all.indexOf(o) === i)
@@ -128,15 +128,11 @@ function ProductDetail({ product: p }) {
           <p className="price">{usd(p.price_usd_cents)}</p>
           <p className="hint">You pay in ETH. The amount is calculated at checkout and locked for {config.windowSec / 60} minutes.</p>
           <div className="add">
-            <div className="stepper">
-              <button type="button" aria-label="One less" disabled={quantity <= 1} onClick={() => setCount(quantity - 1)}>−</button>
-              <output aria-label="Quantity">{quantity}</output>
-              <button type="button" aria-label="One more" disabled={quantity >= room} onClick={() => setCount(quantity + 1)}>+</button>
-            </div>
+            <Stepper value={quantity} min={1} max={room} onChange={setCount} />
             <button type="button" disabled={room < 1} onClick={add}>Add to cart</button>
             {inCart > 0 && <Link className="button ghost" to="/cart">View cart</Link>}
           </div>
-          <p className="hint" role="status">{me.buyer ? inCart > 0 && `${inCart} in your cart.` : 'You need to log in before adding this to your cart.'}</p>
+          <p className="hint" role="status">{me.buyer ? [inCart > 0 && `${inCart} in your cart.`, quantity >= room && `You can order up to ${MAX_QUANTITY} of each piece.`].filter(Boolean).join(' ') : 'You need to log in before adding this to your cart.'}</p>
           {info && <>
             <h2>How it is made</h2>
             <p>{info.story}</p>
@@ -174,11 +170,7 @@ export function Cart() {
             <tr key={l.product_id}>
               <td><div className="item"><img src={l.image_url} alt="" /><div><strong><Link to={`/products/${l.product_id}`}>{l.name}</Link></strong><small>{l.description}</small></div></div></td>
               <td data-label="Unit price">{usd(l.price_usd_cents)}</td>
-              <td data-label="Quantity"><div className="stepper">
-                <button type="button" aria-label={`One less ${l.name}`} onClick={() => setQuantity(l.product_id, l.quantity - 1)}>−</button>
-                <output>{l.quantity}</output>
-                <button type="button" aria-label={`One more ${l.name}`} disabled={l.quantity >= 99} onClick={() => setQuantity(l.product_id, l.quantity + 1)}>+</button>
-              </div></td>
+              <td data-label="Quantity"><Stepper name={l.name} value={l.quantity} min={0} max={MAX_QUANTITY} onChange={(n) => setQuantity(l.product_id, n)} /></td>
               <td data-label="Subtotal"><strong>{usd(l.price_usd_cents * l.quantity)}</strong></td>
               <td><button type="button" className="text red" aria-label={`Remove ${l.name}`} onClick={() => setQuantity(l.product_id, 0)}>Remove</button></td>
             </tr>

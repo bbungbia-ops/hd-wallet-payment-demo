@@ -8,6 +8,7 @@ export class ApiError extends Error {
   }
 }
 
+const MAX_QUANTITY = 999 // mỗi món trong một đơn, khớp client/src/store.jsx
 const REFUND_GAS = 21_000n
 const REMIND_GAP = 600 // Gmail chỉ cho gửi khoảng 100 thư mỗi ngày
 const sum = (rows) => rows.reduce((total, row) => total + BigInt(row.amount_wei), 0n)
@@ -208,7 +209,7 @@ export function createOrderService({ db, addresses, provider, rates, merchantAle
       const { productId, quantity } = item ?? {}
       const product = Number.isInteger(productId) && db.get('SELECT * FROM products WHERE product_id = ?', productId)
       if (!product) throw new ApiError(400, 'A product is no longer available. Check your cart.')
-      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) throw new ApiError(400, 'Quantity must be between 1 and 99.')
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) throw new ApiError(400, `Quantity must be between 1 and ${MAX_QUANTITY}.`)
       return { product, quantity }
     })
     if (new Set(lines.map((l) => l.product.product_id)).size !== lines.length) throw new ApiError(400, 'A product appears twice in the cart.')

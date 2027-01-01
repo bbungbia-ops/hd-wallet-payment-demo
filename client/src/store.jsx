@@ -8,10 +8,12 @@ import { Loading } from './ui.jsx'
 const Store = createContext(null)
 export const useStore = () => useContext(Store)
 
+export const MAX_QUANTITY = 999 // mỗi món trong một đơn, khớp server/orders.js
+
 const readCart = () => {
   try {
     const saved = JSON.parse(localStorage.getItem('cart') || '{}')
-    return Object.fromEntries(Object.entries(saved).filter(([, q]) => Number.isInteger(q) && q > 0 && q < 100))
+    return Object.fromEntries(Object.entries(saved).filter(([, q]) => Number.isInteger(q) && q > 0 && q <= MAX_QUANTITY))
   } catch { return {} }
 }
 
@@ -46,13 +48,13 @@ export function StoreProvider({ children }) {
     // Khách chưa đăng nhập không có giỏ. Món chọn từ trước vẫn nằm trong trình duyệt (kept) và hiện lại khi đăng nhập.
     const cart = me?.buyer ? saved : {}
     const lines = me?.buyer ? kept : []
-    const put = (id, n) => setCart((c) => ({ ...c, [id]: Math.min(99, (c[id] ?? 0) + n) }))
+    const put = (id, n) => setCart((c) => ({ ...c, [id]: Math.min(MAX_QUANTITY, (c[id] ?? 0) + n) }))
     return {
       cart, setCart, me, expired, products, config, lines, kept, put, wanted, setWanted, toast, say,
       count: lines.reduce((n, l) => n + l.quantity, 0),
       total: lines.reduce((n, l) => n + l.quantity * l.price_usd_cents, 0),
       setQuantity: (id, q) => setCart((c) => {
-        const next = { ...c, [id]: Math.min(99, q) }
+        const next = { ...c, [id]: Math.min(MAX_QUANTITY, q) }
         if (!(next[id] > 0)) delete next[id]
         return next
       }),
