@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Navigate, useLocation } from 'react-router-dom'
 import { api } from './api.js'
+import { flyToCart, motionOn } from './motion.js'
 import { Loading } from './ui.jsx'
 
 const Store = createContext(null)
@@ -14,12 +16,14 @@ const readCart = () => {
 }
 
 export function StoreProvider({ children }) {
-  const [cart, setCart] = useState(readCart) // giỏ chỉ lưu ở trình duyệt
+  const [saved, setCart] = useState(readCart) // giỏ chỉ lưu ở trình duyệt
   const [me, setMe] = useState(null)
   const [products, setProducts] = useState(null)
   const [config, setConfig] = useState(null)
   const [error, setError] = useState(null)
   const [expired, setExpired] = useState(false)
+  const [wanted, setWanted] = useState(null) // món khách chưa đăng nhập vừa bấm thêm
+  const [toast, say] = useState('')
 
   const load = async () => {
     setError(null)
@@ -35,12 +39,16 @@ export function StoreProvider({ children }) {
     window.addEventListener('session-expired', onExpired)
     return () => window.removeEventListener('session-expired', onExpired)
   }, [])
-  useEffect(() => { localStorage.setItem('cart', JSON.stringify(cart)) }, [cart])
+  useEffect(() => { localStorage.setItem('cart', JSON.stringify(saved)) }, [saved])
 
   const value = useMemo(() => {
-    const lines = (products ?? []).filter((p) => cart[p.product_id]).map((p) => ({ ...p, quantity: cart[p.product_id] }))
+    const kept = (products ?? []).filter((p) => saved[p.product_id]).map((p) => ({ ...p, quantity: saved[p.product_id] }))
+    // Khách chưa đăng nhập không có giỏ. Món chọn từ trước vẫn nằm trong trình duyệt (kept) và hiện lại khi đăng nhập.
+    const cart = me?.buyer ? saved : {}
+    const lines = me?.buyer ? kept : []
+    const put = (id, n) => setCart((c) => ({ ...c, [id]: Math.min(99, (c[id] ?? 0) + n) }))
     return {
-      cart, setCart, me, expired, products, config, lines,
+      cart, setCart, me, expired, products, config, lines, kept, put, wanted, setWanted, toast, say,
       count: lines.reduce((n, l) => n + l.quantity, 0),
       total: lines.reduce((n, l) => n + l.quantity * l.price_usd_cents, 0),
       setQuantity: (id, q) => setCart((c) => {
@@ -48,19 +56,22 @@ export function StoreProvider({ children }) {
         if (!(next[id] > 0)) delete next[id]
         return next
       }),
+      // Chưa đăng nhập thì hiện thông báo, với chính tấm ảnh vừa bấm bay vào đó.
+      addToCart: (product, n, img) => {
+        if (me.buyer) { put(product.product_id, n); flyToCart(img); return }
+        const show = () => flushSync(() => setWanted({ product, quantity: n }))
+        if (!img || !document.startViewTransition || !motionOn()) return show()
+        img.style.viewTransitionName = 'product-photo'
+        document.startViewTransition(() => { img.style.viewTransitionName = ''; show() }).ready.catch(() => {})
+      },
       reloadMe: async () => { setMe(await api('/me')); setExpired(false) },
     }
-  }, [cart, me, products, config, expired])
+  }, [saved, me, products, config, expired, wanted, toast])
 
   if (!me || !products || !config) return <main className="page"><Loading error={error} retry={load} /></main>
   return <Store.Provider value={value}>{children}</Store.Provider>
 }
 
-export function RequireBuyer({ children }) {
-  const { me } = useStore()
-  const { pathname } = useLocation()
-  return me.buyer ? children : <Navigate to="/login" state={{ from: pathname }} replace />
-}
 export function RequireMerchant({ children }) {
   const { me } = useStore()
   const { pathname } = useLocation()

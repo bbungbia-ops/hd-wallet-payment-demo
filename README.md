@@ -28,6 +28,7 @@ Các lệnh giống nhau trên Windows, macOS và Linux. Chỉ bước 3 cần I
 ### Đăng nhập
 
 - **Khách:** bấm đăng ký ngay trên web, email nào cũng được, mật khẩu từ 8 ký tự.
+  Chưa đăng nhập vẫn xem được hàng và trang Help. Thêm vào giỏ, mở giỏ, đặt hàng, xem đơn hay xem thư thì web hiện thông báo để đăng nhập hoặc đăng ký ngay tại chỗ, xong là làm tiếp việc đang dở.
 - **Chủ shop:** mở `http://localhost:3000/merchant`. Email và mật khẩu nằm trong dòng `Chưa đặt MERCHANT_PASSWORD…` ở cửa sổ lệnh; mật khẩu đổi sau mỗi lần chạy.
 
 Muốn mật khẩu cố định thì đặt trước khi chạy, trong cùng cửa sổ lệnh:

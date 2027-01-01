@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { api } from './api.js'
-import { RequireBuyer, RequireMerchant, useStore } from './store.jsx'
+import { LoginNotice, RequireBuyer, Toast } from './Account.jsx'
+import { RequireMerchant, useStore } from './store.jsx'
 import { telegramName } from './format.js'
 import { MotionButton } from './ui.jsx'
 import { Cart, Checkout, Help, Login, Product, Shop } from './pages/Shop.jsx'
@@ -28,12 +29,13 @@ function Search() {
 }
 
 function Header({ merchant }) {
-  const { me, count, reloadMe } = useStore()
+  const { me, count, reloadMe, say } = useStore()
   const navigate = useNavigate()
   const logout = async () => {
     await api(merchant ? '/merchant/logout' : '/logout', {}).catch(() => {})
     await reloadMe()
     navigate(merchant ? '/merchant/login' : '/')
+    if (!merchant) say('You are logged out. Your cart is kept in this browser.')
   }
   return (
     <header className="top">
@@ -61,7 +63,7 @@ function Header({ merchant }) {
                 {me.buyer
                   ? <><Link to="/inbox" title="Emails sent to you">{me.buyer}</Link><button type="button" className="text gold" onClick={logout}>Log out</button></>
                   : <Link to="/login">Log in</Link>}
-                <Link to="/cart" className="cart-link">Cart (<span key={count} className="bump">{count}</span>)</Link>
+                <Link to="/cart" className="cart-link">Cart{me.buyer && <> (<span key={count} className="bump">{count}</span>)</>}</Link>
               </>}
         </div>
       </div>
@@ -111,7 +113,8 @@ export default function App() {
     if (target) target.scrollIntoView({ behavior: 'instant' })
     else window.scrollTo({ top: 0, behavior: 'instant' })
   }, [pathname])
-  const buyer = (page) => <RequireBuyer>{page}</RequireBuyer>
+  const buyer = (page, title, why) => <RequireBuyer title={title} why={why}>{page}</RequireBuyer>
+  const order = ['Log in to open this order', 'Only the account that placed an order can see it.']
   const merchant = (page) => <RequireMerchant>{page}</RequireMerchant>
   const staff = pathname.startsWith('/merchant')
   const login = pathname === '/login'
@@ -121,14 +124,14 @@ export default function App() {
       <Route path="/" element={<Shop />} />
       <Route path="/products/:id" element={<Product />} />
       <Route path="/help" element={<Help />} />
-      <Route path="/cart" element={<Cart />} />
+      <Route path="/cart" element={buyer(<Cart />, 'Log in to see your cart', 'Your cart, payments and refunds belong to your account.')} />
       <Route path="/login" element={<Login />} />
-      <Route path="/checkout" element={buyer(<Checkout />)} />
-      <Route path="/orders" element={buyer(<Orders />)} />
-      <Route path="/orders/:id" element={buyer(<OrderPage />)} />
-      <Route path="/orders/:id/status" element={buyer(<OrderPage />)} />
-      <Route path="/orders/:id/pay" element={buyer(<Pay />)} />
-      <Route path="/inbox" element={buyer(<Inbox />)} />
+      <Route path="/checkout" element={buyer(<Checkout />, 'Log in to check out', 'Each order gets its own payment address, and any refund goes back to the account that placed it.')} />
+      <Route path="/orders" element={buyer(<Orders />, 'Log in to see your orders', 'Payment status, confirmations and refunds are shown only to the account that placed the order.')} />
+      <Route path="/orders/:id" element={buyer(<OrderPage />, ...order)} />
+      <Route path="/orders/:id/status" element={buyer(<OrderPage />, ...order)} />
+      <Route path="/orders/:id/pay" element={buyer(<Pay />, ...order)} />
+      <Route path="/inbox" element={buyer(<Inbox />, 'Log in to read your emails', 'Payment and refund notices sent to your address also appear here.')} />
       <Route path="/merchant/login" element={<MerchantLogin />} />
       <Route path="/merchant" element={merchant(<Dashboard />)} />
       <Route path="/merchant/orders/:id" element={merchant(<MerchantOrder />)} />
@@ -139,5 +142,7 @@ export default function App() {
       <Route path="*" element={<NotFound />} />
     </Routes>
     {!login && <Footer merchant={staff} />}
+    <LoginNotice />
+    <Toast />
   </>
 }

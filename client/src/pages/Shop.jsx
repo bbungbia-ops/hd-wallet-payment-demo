@@ -1,11 +1,12 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { AccountForm, Field } from '../Account.jsx'
 import { api, useAction } from '../api.js'
 import { detailsOf } from '../details.js'
 import { SOURCE, telegramName, usd } from '../format.js'
 import { Carousel } from '../Carousel.jsx'
-import { flyToCart, releasePointer, trackPointer, useMorph } from '../motion.js'
+import { releasePointer, trackPointer, useMorph } from '../motion.js'
 import { useStore } from '../store.jsx'
 import { ErrorLine, MotionButton, Note } from '../ui.jsx'
 
@@ -20,14 +21,11 @@ const Smoke = () => (
 const Icon = ({ d }) => <span className="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg></span>
 
 function ProductCard({ product: p }) {
-  const { cart, setQuantity } = useStore()
+  const { cart, addToCart } = useStore()
   const page = `/products/${p.product_id}`
   const morph = useMorph()
   const open = (e) => morph(e, e.currentTarget.closest('li').querySelector('img'), page)
-  const add = (e) => {
-    setQuantity(p.product_id, (cart[p.product_id] ?? 0) + 1)
-    flyToCart(e.currentTarget.closest('li').querySelector('img'))
-  }
+  const add = (e) => addToCart(p, 1, e.currentTarget.closest('li').querySelector('img'))
   return (
     <li onPointerMove={trackPointer} onPointerLeave={releasePointer}>
       <Link className="photo" to={page} onClick={open} tabIndex={-1} aria-hidden="true"><img src={p.image_url} alt="" width="480" height="480" loading="lazy" /></Link>
@@ -106,7 +104,7 @@ export function Product() {
 }
 
 function ProductDetail({ product: p }) {
-  const { products, cart, setQuantity, config } = useStore()
+  const { products, cart, addToCart, config, me } = useStore()
   const [quantity, setCount] = useState(1)
   const photo = useRef(null)
   const inCart = cart[p.product_id] ?? 0
@@ -114,10 +112,10 @@ function ProductDetail({ product: p }) {
   const info = detailsOf(p)
   const at = products.indexOf(p)
   const others = [1, 2, 3].map((n) => products[(at + n) % products.length]).filter((o, i, all) => o !== p && all.indexOf(o) === i)
+  useEffect(() => { setCount(1) }, [me.buyer]) // đăng nhập trong thông báo xong thì số vừa chọn đã vào giỏ
   const add = () => {
-    setQuantity(p.product_id, inCart + quantity)
-    setCount(1)
-    flyToCart(photo.current)
+    addToCart(p, quantity, photo.current)
+    if (me.buyer) setCount(1)
   }
   return (
     <main className="page" data-page={`/products/${p.product_id}`}>
@@ -138,7 +136,7 @@ function ProductDetail({ product: p }) {
             <button type="button" disabled={room < 1} onClick={add}>Add to cart</button>
             {inCart > 0 && <Link className="button ghost" to="/cart">View cart</Link>}
           </div>
-          <p className="hint" role="status">{inCart > 0 && `${inCart} in your cart.`}</p>
+          <p className="hint" role="status">{me.buyer ? inCart > 0 && `${inCart} in your cart.` : 'You need to log in before adding this to your cart.'}</p>
           {info && <>
             <h2>How it is made</h2>
             <p>{info.story}</p>
@@ -269,50 +267,10 @@ export function Checkout() {
   )
 }
 
-// Ô mật khẩu có nút đèn: bật lên thì một vệt sáng quét qua và chữ hiện ra.
-function Field({ label, type, ...rest }) {
-  const [lit, setLit] = useState(false)
-  if (type !== 'password') return <label className="field">{label}<input required type={type} {...rest} /></label>
-  return (
-    <div className={lit ? 'secret lit' : 'secret'}>
-      <label className="field">{label}<input required type={lit ? 'text' : 'password'} {...rest} /></label>
-      <button type="button" className="text" aria-label={lit ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`} aria-pressed={lit} onClick={() => setLit(!lit)}>{lit ? 'Hide' : 'Show'}</button>
-    </div>
-  )
-}
-
-const MODES = {
-  login: ['Log in', '/login'],
-  register: ['Create account', '/register'],
-  confirm: ['Confirm email', '/register/confirm'],
-  forgot: ['Email me a code', '/password/forgot'],
-  reset: ['Save new password', '/password/reset'],
-}
-
 export function Login() {
-  const { config, me, reloadMe, expired } = useStore()
-  const [mode, setMode] = useState('login')
-  const [form, setForm] = useState({ email: '', password: '', again: '', code: '' })
-  const { busy, error, setError, run } = useAction()
+  const { me } = useStore()
   const { state } = useLocation()
-  const target = state?.from ?? '/orders'
-  if (me.buyer) return <Navigate to={target} replace />
-  const open = (next) => { setMode(next); setError(''); setForm((f) => ({ ...f, code: '', ...(next === 'reset' && { password: '', again: '' }) })) }
-  const [label, path] = MODES[mode]
-  const newPassword = ['register', 'reset'].includes(mode)
-  const submit = (e) => {
-    e.preventDefault()
-    if (newPassword && form.password !== form.again) return setError('The two passwords do not match.')
-    const { email, password, code } = form
-    run('login', async () => {
-      const r = await api(path, { email, password, code })
-      if (r.codeSent) open(mode === 'forgot' ? 'reset' : 'confirm')
-      else await reloadMe()
-    })
-  }
-  const field = (name) => ({ value: form[name], onChange: (e) => setForm({ ...form, [name]: e.target.value }) })
-  const tab = (key, text) => <button type="button" aria-pressed={mode === key} onClick={() => open(key)}>{text}</button>
-  const link = (key, text) => <button type="button" className="text" onClick={() => open(key)}>{text}</button>
+  if (me.buyer) return <Navigate to={state?.from ?? '/orders'} replace />
   return (
     <main className="login">
       <section className="login-side">
@@ -325,22 +283,7 @@ export function Login() {
       </section>
       <section className="login-form">
         <div className="card">
-          <div className="switch">{tab('login', 'Log in')}{tab('register', 'Sign up')}</div>
-          {error ? <ErrorLine>{error}</ErrorLine> : mode === 'login' && state?.from && <Note tone="amber">{expired ? 'Your session expired. Log in again to continue.' : 'Please log in to continue.'} Your cart is kept in this browser.</Note>}
-          {mode === 'confirm' && <p>We sent a 6-digit code to <b>{form.email}</b>. Enter it to finish. Check the spam folder too.</p>}
-          {mode === 'forgot' && <p>Enter your account email. We will send you a code to set a new password.</p>}
-          {mode === 'reset' && <p>If <b>{form.email}</b> has an account, a 6-digit code is on its way. Check the spam folder too.</p>}
-          <form key={mode} onSubmit={submit}>
-            {['login', 'register', 'forgot'].includes(mode) && <Field label="Email" type="email" autoComplete="email" {...field('email')} />}
-            {['confirm', 'reset'].includes(mode) && <Field label="Verification code" inputMode="numeric" autoComplete="one-time-code" pattern="\s*\d{6}\s*" title="6 digits" autoFocus {...field('code')} />}
-            {(mode === 'login' || newPassword) && <Field label={mode === 'reset' ? 'New password' : 'Password'} type="password" minLength={8} autoComplete={newPassword ? 'new-password' : 'current-password'} {...field('password')} />}
-            {newPassword && <Field label="Confirm password" type="password" minLength={8} autoComplete="new-password" {...field('again')} />}
-            {newPassword && <p className="hint">At least 8 characters. Do not reuse a password from another site.</p>}
-            <button className="wide" disabled={busy}>{busy ? 'One moment…' : label}</button>
-          </form>
-          {mode === 'login' && config.emailCodes && <p className="center">{link('forgot', 'Forgot password?')}</p>}
-          {mode === 'confirm' && <p className="center">{link('register', 'Change email or send a new code')}</p>}
-          {mode === 'reset' && <p className="center">{link('forgot', 'Send a new code')}</p>}
+          <AccountForm note={state?.from && 'Please log in to continue.'} />
           <p className="center"><Link to="/">Back to shop</Link></p>
         </div>
       </section>
