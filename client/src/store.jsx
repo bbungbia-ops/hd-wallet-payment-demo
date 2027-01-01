@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Navigate, useLocation } from 'react-router-dom'
 import { api } from './api.js'
-import { flyToCart, motionOn } from './motion.js'
+import { flyToCart } from './motion.js'
 import { Loading } from './ui.jsx'
 
 const Store = createContext(null)
@@ -62,7 +62,7 @@ export function StoreProvider({ children }) {
       addToCart: (product, n, img) => {
         if (me.buyer) { put(product.product_id, n); flyToCart(img); return }
         const show = () => flushSync(() => setWanted({ product, quantity: n }))
-        if (!img || !document.startViewTransition || !motionOn()) return show()
+        if (!img || !document.startViewTransition) return show()
         img.style.viewTransitionName = 'product-photo'
         document.startViewTransition(() => { img.style.viewTransitionName = ''; show() }).ready.catch(() => {})
       },

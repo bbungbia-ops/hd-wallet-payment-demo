@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useMotion } from './motion.js'
 import { CASE_STATUS, ORDER_STATUS, dayTime, ethFull, hms, short, usd } from './format.js'
 
 export function useNow(ms = 1000) {
@@ -43,10 +42,6 @@ export function Stepper({ value, min, max, onChange, name = '' }) {
   )
 }
 
-export function MotionButton() {
-  const [on, toggle] = useMotion()
-  return <button type="button" className="text gold motion" onClick={toggle}>{on ? 'Pause animations' : 'Play animations'}</button>
-}
 
 export function CopyButton({ value, label = 'Copy' }) {
   const [done, setDone] = useState(false)

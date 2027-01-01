@@ -392,7 +392,7 @@ export function Orders() {
       {!data.length ? <section className="card empty"><img src="/lotus.svg" alt="" width="96" /><p>{past?.length ? 'No current orders.' : 'You have no orders yet.'}</p><Link className="button" to="/">View products</Link></section> : <>
         <Tabs tabs={tabs} value={tab} onChange={setTab} />
         <div className="card scroll"><table className="list order-list">
-          <thead><tr><th>Order</th><th>Items</th><th>Total</th><th>ETH amount</th><th>Status</th><th>What it means</th><th>Next step</th></tr></thead>
+          <thead><tr><th>Order</th><th>Items</th><th>Total</th><th>ETH amount</th><th>Status</th><th>What it means</th><th className="act">Next step</th></tr></thead>
           <tbody>{rows.map((o) => {
             const [label, path] = step(o)
             return (
@@ -402,7 +402,7 @@ export function Orders() {
                 <td data-label="Total">{usd(o.total_usd_cents)}</td><td className="mono" data-label="ETH amount">{ethFull(o.amount_eth_wei)}</td>
                 <td><Badge code={o.status} /><small className="mono">{o.status}</small></td>
                 <td className="wrap">{turn(o) && <i className="alert" />}{meaning(o)}{o.cases.filter((c) => c.status !== 'LATE_ACCEPTED').map((c) => <div key={c.case_id}><CaseBadge code={c.status} /></div>)}</td>
-                <td>{o.status === 'EXPIRED' ? <Again order={o} /> : <Link className={turn(o) ? 'button small' : 'button ghost small'} to={`/orders/${o.order_id}${path}`}>{label}</Link>}</td>
+                <td className="act">{o.status === 'EXPIRED' ? <Again order={o} /> : <Link className={turn(o) ? 'button small' : 'button ghost small'} to={`/orders/${o.order_id}${path}`}>{label}</Link>}</td>
               </tr>
             )
           })}</tbody>

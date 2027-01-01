@@ -4,7 +4,6 @@ import { api } from './api.js'
 import { LoginNotice, RequireBuyer, Toast } from './Account.jsx'
 import { RequireMerchant, useStore } from './store.jsx'
 import { telegramName } from './format.js'
-import { MotionButton } from './ui.jsx'
 import { Cart, Checkout, Help, Login, Product, Shop } from './pages/Shop.jsx'
 import { Inbox, Orders, OrderPage, Pay } from './pages/Buyer.jsx'
 import { Simulator } from './pages/Simulator.jsx'
@@ -13,7 +12,7 @@ import { CaseDetail, Cases, Dashboard, MerchantLogin, MerchantOrder, Transaction
 const Brand = ({ merchant }) => (
   <Link to={merchant ? '/merchant' : '/'} className="brand">
     <img src="/favicon.svg" alt="" width="40" height="40" />
-    <span><b>MỘC LAM</b><small>{merchant ? 'MERCHANT CONSOLE' : 'VIETNAMESE CRAFT'}</small></span>
+    <span><b>MỘC LAM</b><small>{merchant ? 'Merchant console' : 'Vietnamese craft'}</small></span>
   </Link>
 )
 
@@ -73,13 +72,18 @@ function Header({ merchant }) {
 
 function Footer({ merchant }) {
   const { config } = useStore()
+  if (merchant) return (
+    <footer className="foot">
+      <div className="foot-in slim"><p>Hardhat Local, chain ID {config.chainId}. <strong>Staff never ask for seed phrase, private key or OTP.</strong></p><Link to="/">Open the shop</Link></div>
+    </footer>
+  )
   return (
     <footer className="foot">
       <div className="foot-in">
-        <div><Brand merchant={merchant} /><p>Vietnamese handicrafts with ETH checkout.</p></div>
+        <div><Brand /><p>Vietnamese handicrafts with ETH checkout.</p></div>
         <div><h2>Pages</h2><Link to="/">Shop</Link><Link to="/orders">My orders</Link><Link to="/inbox">Emails</Link><Link to="/help">Help</Link></div>
         <div><h2>Official support</h2><p>{config.telegramUrl ? <>Telegram support: <a href={config.telegramUrl} target="_blank" rel="noreferrer">{telegramName(config.telegramUrl)}</a></> : 'Telegram contact listed on this site only.'}</p><p><strong>Staff never ask for seed phrase, private key or OTP.</strong></p></div>
-        <div><h2>Network</h2><p>Hardhat Local, chain ID {config.chainId}</p><p>Payments run on this network only. Do not send ETH from Ethereum mainnet.</p><MotionButton /></div>
+        <div><h2>Network</h2><p>Hardhat Local, chain ID {config.chainId}</p><p>Payments run on this network only. Do not send ETH from Ethereum mainnet.</p></div>
       </div>
       <p className="legal">© 2026 Mộc Lam Craft · Crypto Payment Gateway with a Dynamic HD Wallet · Group 2, Topic 1<br />Photos: Bình Giang (Wikimedia Commons); Sứ Bát Tràng, Nhi Huynh, Arezu Sajadi, Mahmoud Atashi, Tahir Xəlfəquliyev, Teguh Sugi, mohamed Zekry, Đậu Photograph (Pexels); Unsplash</p>
     </footer>

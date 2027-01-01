@@ -1,28 +1,9 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-
-// Chuyển động bật sẵn, kể cả khi máy đã tắt hiệu ứng (Windows hay tắt để chạy nhẹ):
-// chủ trang muốn người xem thấy nó. Nút tắt nằm ngay trang chủ và ở cuối mọi trang.
-const root = document.documentElement
-const saved = localStorage.getItem('animations')
-root.dataset.motion = saved ?? 'on'
-
-export const motionOn = () => root.dataset.motion === 'on'
-const listeners = new Set()
-const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn) }
-export function useMotion() {
-  const on = useSyncExternalStore(subscribe, motionOn)
-  const toggle = () => {
-    root.dataset.motion = on ? 'off' : 'on'
-    localStorage.setItem('animations', root.dataset.motion)
-    listeners.forEach((fn) => fn())
-  }
-  return [on, toggle]
-}
 
 // Vị trí chuột trong phần tử, từ -1 đến 1, ghi vào --mx và --my để CSS dịch từng lớp.
 export function trackPointer(e) {
-  if (e.pointerType !== 'mouse' || !motionOn()) return
+  if (e.pointerType !== 'mouse') return
   const box = e.currentTarget.getBoundingClientRect()
   e.currentTarget.style.setProperty('--mx', (((e.clientX - box.left) / box.width) * 2 - 1).toFixed(3))
   e.currentTarget.style.setProperty('--my', (((e.clientY - box.top) / box.height) * 2 - 1).toFixed(3))
@@ -35,7 +16,7 @@ export function releasePointer(e) {
 // Ảnh sản phẩm bay vào nút giỏ hàng.
 export function flyToCart(img) {
   const cart = document.querySelector('.cart-link')
-  if (!img || !cart || !motionOn()) return
+  if (!img || !cart) return
   const from = img.getBoundingClientRect()
   const to = cart.getBoundingClientRect()
   if (to.bottom < 0) return // trên điện thoại, giỏ đã cuộn khỏi màn hình
@@ -46,7 +27,7 @@ export function flyToCart(img) {
   const dx = to.left + to.width / 2 - from.left - from.width / 2
   const dy = to.top + to.height / 2 - from.top - from.height / 2
   const flight = ghost.animate([
-    { transform: 'none', opacity: 1, borderRadius: '14px' },
+    { transform: 'none', opacity: 1, borderRadius: '2px' },
     { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 90}px) scale(0.45) rotate(-8deg)`, opacity: 1, borderRadius: '50%', offset: 0.5 },
     { transform: `translate(${dx}px, ${dy}px) scale(0.06) rotate(12deg)`, opacity: 0.4, borderRadius: '50%' },
   ], { duration: 750, easing: 'cubic-bezier(0.45, 0.05, 0.4, 1)' })
@@ -60,7 +41,7 @@ export function useMorph() {
   return (e, img, to) => {
     if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return // mở thẻ mới như thường
     e.preventDefault()
-    if (!img || !document.startViewTransition || !motionOn()) return navigate(to)
+    if (!img || !document.startViewTransition) return navigate(to)
     // Mỗi lúc chỉ một ảnh được mang tên này: từ trang chi tiết sang món khác thì ảnh cũ phải nhường.
     const old = document.querySelector('.detail > img')
     if (old) old.style.viewTransitionName = 'none'
@@ -81,7 +62,6 @@ export function useCount(target, ms = 900) {
   useEffect(() => {
     const from = last.current
     if (from === target) return
-    if (!motionOn()) { last.current = target; setShown(target); return }
     const start = performance.now()
     let frame
     const tick = (now) => {
