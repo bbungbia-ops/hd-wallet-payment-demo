@@ -20,7 +20,6 @@ export function MerchantLogin() {
     <main className="staff">
       <img className="drum" src="/drum.webp" alt="" />
       <div className="staff-text">
-        <p className="eyebrow">Staff area</p>
         <h1>Merchant console</h1>
         <p>Revenue, transactions and exception cases. Refunds are signed in the Merchant’s own signing wallet – this site never asks for a seed phrase or private key.</p>
         <img src="/lotus.svg" alt="" width="76" />
@@ -39,27 +38,45 @@ export function MerchantLogin() {
   )
 }
 
-const TILES = [
-  ['R', 'Confirmed revenue', 'COMPLETED orders, order value only. Excess, underpaid and unreviewed late money are never counted.'],
+// Sổ cái: doanh thu và số dư trên chuỗi ở trên, số dư đó thuộc về ai ở dưới. R + C + P + U cộng lại đúng bằng B.
+const PARTS = [
+  ['R', 'Confirmed revenue', 'COMPLETED orders, order value only. Excess, underpaid and unreviewed late money are never counted.', '/merchant/transactions'],
   ['C', 'Confirming – not revenue yet', 'Order value of RECEIVED, CONFIRMING, OVERPAID (order part) and LATE_CONFIRMING orders.'],
-  ['P', 'Pending refunds', 'Amount due in open refund cases: underpaid, late refund, overpaid excess.'],
-  ['U', 'Unreconciled', 'Late payments without a decision and cases in NEEDS_REVIEW (e.g. refund not larger than gas).'],
-  ['B', 'On-chain balance', 'Live sum of balances of all order addresses. Not revenue.'],
+  ['P', 'Pending refunds', 'Amount due in open refund cases: underpaid, late refund, overpaid excess.', '/merchant/cases'],
+  ['U', 'Unreconciled', 'Late payments without a decision and cases in NEEDS_REVIEW (e.g. refund not larger than gas).', '/merchant/cases'],
 ]
+const Sum = ({ wei }) => <p className="sum-eth"><span className="mono">{eth6(wei)}</span> ETH</p>
 
-// Số dư trên chuỗi thuộc về ai: một thanh chia phần, cộng lại đúng bằng B.
-const PARTS = [['R', 'Confirmed revenue', '/merchant/transactions'], ['C', 'Still confirming'], ['P', 'Owed as refunds', '/merchant/cases'], ['U', 'Waiting for a decision', '/merchant/cases']]
-function BalanceBar({ totals }) {
+function Ledger({ data }) {
+  const { totals, refunds } = data
   const all = PARTS.reduce((sum, [key]) => sum + BigInt(totals[key]), 0n)
   const share = (key) => (all ? Number((BigInt(totals[key]) * 1000n) / all) / 10 : 0)
   const shown = PARTS.filter(([key]) => BigInt(totals[key]) > 0n)
   return (
-    <section className="card owner">
-      <div className="title"><h2>Whose ETH is in the order addresses?</h2><span className="hint">Only the green part is yours to count as revenue</span></div>
-      {all > 0n
-        ? <div className="split-bar" aria-hidden="true">{shown.map(([key, name]) => <i key={key} className={key} style={{ flexGrow: Math.max(share(key), 1) }} title={`${name}: ${eth6(totals[key])} ETH, ${share(key)}%`} />)}</div>
-        : <p className="hint">No ETH yet. The bar fills in when the first payment is found.</p>}
-      <ul>{PARTS.map(([key, name, to]) => <li key={key} className={key}><i>{key}</i><div><span>{to ? <Link to={to}>{name}</Link> : name}</span><strong>{eth6(totals[key])} ETH</strong><small>{share(key)}%</small></div></li>)}</ul>
+    <section className="ledger">
+      <div className="ledger-top">
+        <div className="R"><h2><i>R</i>Confirmed revenue</h2><Sum wei={totals.R} /><p className="locked">{usd(data.revenueCents)} at locked rates</p></div>
+        <div className="B"><h2><i>B</i>On-chain balance</h2><Sum wei={totals.B} /><p>Live sum of balances of all order addresses. Not revenue.</p></div>
+      </div>
+      <div className="ledger-split">
+        <div className="title"><h2>Whose ETH is in the order addresses?</h2><p>Only the green part is yours to count as revenue</p></div>
+        {all > 0n
+          ? <div className="split-bar" aria-hidden="true">{shown.map(([key, name]) => <i key={key} className={key} style={{ flexGrow: Math.max(share(key), 1) }} title={`${name}: ${eth6(totals[key])} ETH, ${share(key)}%`} />)}</div>
+          : <p>No ETH yet. The bar fills in when the first payment is found.</p>}
+        <ul className="parts">{PARTS.map(([key, name, help, to]) => (
+          <li key={key} className={key}>
+            <h3><i>{key}</i>{to ? <Link to={to}>{name}</Link> : name}</h3>
+            <strong>{eth6(totals[key])} ETH<small>{share(key)}%</small></strong>
+            <p>{help}</p>
+          </li>
+        ))}</ul>
+      </div>
+      <div className="balance">
+        <h2>Balance check</h2>
+        <p className="mono"><span>B {ethFull(totals.B)}</span> {['R', 'C', 'P', 'U', 'residual'].map((key, n) => <span key={key}>{n ? '+' : '='} {key} {ethFull(totals[key])} </span>)}</p>
+        {data.balanced ? <Tag tone="green">difference 0 wei ✓</Tag> : <Tag tone="amber">difference {data.differenceWei} wei</Tag>}
+      </div>
+      <p>The balance check uses exact values; the amounts above it are rounded down to 6 decimals. Paid out in {refunds.count} {refunds.count === 1 ? 'refund' : 'refunds'} (received + gas): <b className="mono">{ethFull(refunds.paidWei)} ETH</b> – already left the order addresses, so it is not in B.</p>
     </section>
   )
 }
@@ -72,7 +89,7 @@ export function Dashboard() {
   const [q, setQ] = useState('')
   const { busy, run } = useAction()
   if (!data) return <main className="page"><Loading error={error} retry={refresh} /></main>
-  const { totals, counts, caseCounts, orders, refunds, scan } = data
+  const { counts, caseCounts, orders, scan } = data
   const ok = orders.filter((o) => o.integrity_status === 'OK').length
   const bad = orders.filter((o) => o.integrity_status === 'MISMATCH')
   const down = error || scan.last_error
@@ -84,34 +101,17 @@ export function Dashboard() {
   const rows = orders.filter((o) => (status === 'ALL' || o.status === status) && found(o))
   return (
     <main className="page">
-      <h1 className="sr">Dashboard</h1>
-      <section className="card health">
+      <div className="title"><h1>Dashboard</h1><button type="button" className="ghost small aside" disabled={busy} onClick={() => run('check', refresh)}>{busy ? 'Checking…' : 'Re-check child addresses'}</button></div>
+      <section className="health" aria-label="System health">
         <p><i className={down ? 'light bad' : 'light'} /><b>{down ? 'Watcher error' : 'Watcher OK'}</b></p>
         <p>Network <b>Hardhat Local · {config.chainId}</b></p>
         <p>Latest block <b>{block(scan.latest_seen_block)}</b></p>
         <p>Last scanned <b>{block(scan.last_scanned_block)}</b>{at && <> · updated <Ago at={at} /></>}</p>
         <p>Address check <b>{ok} / {orders.length} match</b></p>
-        <button type="button" className="ghost small" disabled={busy} onClick={() => run('check', refresh)}>{busy ? 'Checking…' : 'Re-check child addresses'}</button>
       </section>
       {down && <Note tone="red"><b>Cannot reach the blockchain node.</b> Confirmations and the on-chain balance B may be stale; no order status was changed. Retrying every 10 s.</Note>}
       {bad.map((o) => <Note key={o.order_id} tone="red"><b>Address mismatch at index {o.derivation_index}</b> (order #{o.order_id}). The stored address differs from the one derived from xpub. Refunds are blocked until the Merchant reviews it.</Note>)}
-      <dl className="tiles">
-        {TILES.map(([key, name, help]) => (
-          <div key={key} className={`card tile ${key}`}>
-            <dt><i>{key}</i>{name}</dt>
-            <dd><span className="mono">{eth6(totals[key])}</span> ETH</dd>
-            {key === 'R' && <p className="locked">{usd(data.revenueCents)} at locked rates</p>}
-            <p>{help}</p>
-          </div>
-        ))}
-      </dl>
-      <BalanceBar totals={totals} />
-      <section className="card balance">
-        <h2>Balance check</h2>
-        <p className="mono">B {ethFull(totals.B)} = R {ethFull(totals.R)} + C {ethFull(totals.C)} + P {ethFull(totals.P)} + U {ethFull(totals.U)} + residual {ethFull(totals.residual)}</p>
-        {data.balanced ? <Tag tone="green">difference 0 wei ✓</Tag> : <Tag tone="amber">difference {data.differenceWei} wei</Tag>}
-      </section>
-      <p className="hint">Exact values above; tiles are rounded down to 6 decimals. Paid out in {refunds.count} {refunds.count === 1 ? 'refund' : 'refunds'} (received + gas): <b className="mono">{ethFull(refunds.paidWei)} ETH</b> – already left the order addresses, so it is not in B.</p>
+      <Ledger data={data} />
       <div className="cols-dash">
         <div>
           <section className="card">
@@ -142,7 +142,7 @@ export function Dashboard() {
           <h2>Exception cases</h2>
           <p className="hint">Separate from order status</p>
           <dl className="case-counts">{Object.keys(CASE_STATUS).map((s) => <div key={s}><dt className="mono">{s}</dt><dd>{caseCounts[s] ?? 0}</dd></div>)}</dl>
-          <Link className="button blue wide" to="/merchant/cases">Open exception cases</Link>
+          <Link className="button blue" to="/merchant/cases">Open exception cases</Link>
           <Note>No “auto refund” anywhere: every refund is checked and signed by the Merchant.</Note>
         </aside>
       </div>
@@ -216,14 +216,14 @@ export function Cases() {
       <div className="title"><h1>Exception cases</h1><span className="aside">{error && 'Connection lost. '}Updated {hms(at / 1000)} · amounts are the amount due before gas</span></div>
       <Tabs tone="blue" tabs={tabs} value={tab} onChange={setTab} />
       <section className="card scroll"><table className="list">
-        <thead><tr><th>Case</th><th>Order</th><th>Amount due (ETH)</th><th>Original tx</th><th>Case status · refund address</th><th>Last email</th><th><span className="sr">Open</span></th></tr></thead>
+        <thead><tr><th>Case</th><th>Order</th><th>Amount due (ETH)</th><th>Original tx</th><th>Case status · refund address</th><th>Last email</th><th className="act"><span className="sr">Open</span></th></tr></thead>
         <tbody>{rows.map((c) => (
           <tr key={c.case_id}>
             <td><strong>{caseId(c.case_id)}</strong><div><span className={`badge t-${c.case_type}`}>{c.case_type}</span></div></td><td><OrderLink id={c.order_id} /><div><Badge code={c.order_status} raw /></div></td>
             <td><Mono wei={c.amount_wei} /></td><td>{c.confirmations === null ? '–' : `${c.confirmations}/${config.required}`}{!c.unlocked && <small>locked</small>}</td>
             <td><CaseBadge code={c.status} raw /><small className="mono">address: {c.refund_address_status}</small></td>
             <td>{c.last_email ? <small className="mono">{c.last_email.email_type}<br />{c.last_email.status.toLowerCase()} {c.last_email.sent_at && hms(c.last_email.sent_at)}</small> : '–'}</td>
-            <td><Link className={`button small ${ACTION[c.status] ? 'blue' : 'ghost'}`} to={`/merchant/cases/${c.case_id}`}>{ACTION[c.status] ?? (CLOSED.includes(c.status) ? 'View' : 'Open')}</Link></td>
+            <td className="act"><Link className={`button small ${ACTION[c.status] ? 'blue' : 'ghost'}`} to={`/merchant/cases/${c.case_id}`}>{ACTION[c.status] ?? (CLOSED.includes(c.status) ? 'View' : 'Open')}</Link></td>
           </tr>
         ))}</tbody>
       </table>{!rows.length && <p>{data.length ? 'No cases in this group.' : 'No cases. Payments that are too low, too high, late or do not match the balance appear here.'}</p>}</section>
@@ -358,6 +358,18 @@ export function CaseDetail() {
           <p className="hint">{error && 'Connection lost. '}Updated {hms(at / 1000)}, refreshes every 10 s.</p>
         </section>
         <div>
+          <ErrorLine>{actError}</ErrorLine>
+          {status === 'AWAITING_CONTACT' ? <LateDecision act={act} busy={busy} />
+            : accepted ? <section className="card"><h2>Late payment accepted</h2><p>{kase.decision_reason}</p></section>
+            : status === 'NEEDS_REVIEW' ? <section className="card focus"><h2>Manual review</h2><Note tone="red">{kase.case_type === 'BALANCE_MISMATCH'
+                ? 'The address balance is higher than its recorded transactions, e.g. ETH sent by an exchange contract, which has no normal tx hash. The buyer enters a refund address on the order page.'
+                : BigInt(kase.amount_wei) === 0n ? 'A reorg removed this money from the chain, so there is nothing to refund.'
+                : refundable ? 'A reorg changed the money on this order. The amount due is still large enough to refund: ask the buyer for a refund address to continue.'
+                : 'The amount due is not larger than the gas fee, so a refund would send nothing. Settle it with the buyer by hand.'}</Note>
+              {refundable && <button type="button" className="blue wide" disabled={busy} onClick={() => act('resume')}>Ask the buyer for a refund address</button>}</section>
+            : <><Verify kase={kase} order={order} fundsSafe={fundsSafe} act={act} busy={busy} /><RecordRefund kase={kase} order={order} fee={estimatedFeeWei} act={act} busy={busy} run={run} /></>}
+        </div>
+        <div>
           <section className="card">
             <h2 className="label">Incoming transactions of this order</h2>
             <div className="scroll"><table>
@@ -372,18 +384,6 @@ export function CaseDetail() {
             {emails.length ? <table><tbody>{emails.map((e) => <tr key={e.notification_id}><td className="mono"><small>{e.email_type}</small></td><td><Tag tone={{ SENT: 'green', FAILED: 'red' }[e.status] ?? 'amber'}>{e.status}</Tag></td><td>{dayTime(e.sent_at ?? e.created_at)}</td></tr>)}</tbody></table> : <p>No email was sent for this case.</p>}
             {(BUYER_TURN.includes(status) || (status === 'NEEDS_REVIEW' && kase.case_type === 'BALANCE_MISMATCH')) && <button type="button" className="ghost small" disabled={busy} onClick={() => act('remind')}>Send reminder email</button>}
           </section>
-        </div>
-        <div>
-          <ErrorLine>{actError}</ErrorLine>
-          {status === 'AWAITING_CONTACT' ? <LateDecision act={act} busy={busy} />
-            : accepted ? <section className="card"><h2>Late payment accepted</h2><p>{kase.decision_reason}</p></section>
-            : status === 'NEEDS_REVIEW' ? <section className="card focus"><h2>Manual review</h2><Note tone="red">{kase.case_type === 'BALANCE_MISMATCH'
-                ? 'The address balance is higher than its recorded transactions, e.g. ETH sent by an exchange contract, which has no normal tx hash. The buyer enters a refund address on the order page.'
-                : BigInt(kase.amount_wei) === 0n ? 'A reorg removed this money from the chain, so there is nothing to refund.'
-                : refundable ? 'A reorg changed the money on this order. The amount due is still large enough to refund: ask the buyer for a refund address to continue.'
-                : 'The amount due is not larger than the gas fee, so a refund would send nothing. Settle it with the buyer by hand.'}</Note>
-              {refundable && <button type="button" className="blue wide" disabled={busy} onClick={() => act('resume')}>Ask the buyer for a refund address</button>}</section>
-            : <><Verify kase={kase} order={order} fundsSafe={fundsSafe} act={act} busy={busy} /><RecordRefund kase={kase} order={order} fee={estimatedFeeWei} act={act} busy={busy} run={run} /></>}
         </div>
       </div>
     </main>

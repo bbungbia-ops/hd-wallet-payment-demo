@@ -18,7 +18,6 @@ const Smoke = () => (
     <path d="M50 158c-16-22 14-36 0-60s-14-34 2-58" /><path d="M48 158c16-24-12-38 4-62s8-36-6-54" /><path d="M52 158c-10-26 12-40-2-64s-6-32 6-50" />
   </svg>
 )
-const Icon = ({ d }) => <span className="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg></span>
 
 function ProductCard({ product: p }) {
   const { cart, addToCart } = useStore()
@@ -30,13 +29,13 @@ function ProductCard({ product: p }) {
     <li onPointerMove={trackPointer} onPointerLeave={releasePointer}>
       <Link className="photo" to={page} onClick={open} tabIndex={-1} aria-hidden="true"><img src={p.image_url} alt="" width="480" height="480" loading="lazy" /></Link>
       <h3><Link to={page} onClick={open}>{p.name}</Link></h3>
-      <p>{p.description}</p>
-      <Link className="more" to={page} onClick={open} aria-label={`View details of ${p.name}`}>View details</Link>
+      <p className="price">{usd(p.price_usd_cents)}</p>
+      <p className="about">{p.description}</p>
       <div className="buy">
-        <strong>{usd(p.price_usd_cents)}</strong>
-        <button type="button" className="text" aria-label={`Add ${p.name} to cart`} onClick={add}>
+        <button type="button" className="ghost" aria-label={`Add ${p.name} to cart`} onClick={add}>
           {cart[p.product_id] ? `In cart: ${cart[p.product_id]} · add one more` : 'Add to cart'}
         </button>
+        <Link className="more" to={page} onClick={open} aria-label={`View details of ${p.name}`}>View details</Link>
       </div>
     </li>
   )
@@ -58,31 +57,29 @@ export function Shop() {
         <img className="drum" src="/drum.webp" alt="" />
         <div className="arches left">{arch('crackle-vase', 'tall')}{arch('incense-burner', 'low')}</div>
         <div className="hero-text">
-          <p className="eyebrow">Handmade in Hanoi craft villages</p>
           <h1><span>Heritage</span> <span>made by hand</span></h1>
-          <p>Ceramics, bronze, lacquer, mother-of-pearl, silk, embroidery and rattan. Prices are in <b>USD</b>; at checkout you pay in <b>ETH</b> at a rate locked for <b>{minutes} minutes</b>.</p>
+          <p>Ceramics, bronze, lacquer, mother-of-pearl, silk, embroidery and rattan from craft villages around Hanoi. Prices are in <b>USD</b>; at checkout you pay in <b>ETH</b> at a rate locked for <b>{minutes} minutes</b>.</p>
           <a className="button gold" href="#products">View products</a>
         </div>
         <div className="arches right">{arch('rattan-basket', 'low')}{arch('blue-vase', 'tall')}</div>
         <MotionButton />
       </section>
       <ul className="promises">
-        <li><Icon d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z" /><div><strong>Rate locked {minutes} min</strong><p>The ETH amount is fixed when your order is created.</p></div></li>
-        <li><Icon d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11ZM12 12.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z" /><div><strong>One address per order</strong><p>Each order gets its own payment address and QR code.</p></div></li>
-        <li><Icon d="M4 4h7v7H4ZM13 4h7v7h-7ZM4 13h7v7H4ZM13 16l2.500 2.500L20 14" /><div><strong>{config.required} confirmations</strong><p>An order is complete after {config.required} blocks on Ethereum.</p></div></li>
-        <li><Icon d="M4 5h16v11H9l-5 4ZM8 9h8M8 12h5" /><div><strong>Official support</strong><p>Email and the Telegram channel listed on this site only.</p></div></li>
+        <li><strong>Rate locked {minutes} min</strong><p>The ETH amount is fixed when your order is created.</p></li>
+        <li><strong>One address per order</strong><p>Each order gets its own payment address and QR code.</p></li>
+        <li><strong>{config.required} confirmations</strong><p>An order is complete after {config.required} blocks on Ethereum.</p></li>
+        <li><strong>Official support</strong><p>Email and the Telegram channel listed on this site only.</p></li>
       </ul>
       <section className="products-section" id="products" ref={list}>
         <div className="products-head">
+          <h2>Crafted in the villages of Hà Nội</h2>
           <div>
-            <p className="eyebrow">Our products</p>
             <p>Each piece is made by hand in a craft village around Hanoi. The village is part of the product name or description.</p>
             <div className="filter">
               <input type="search" aria-label="Filter this list" placeholder="Filter this list…" value={q} onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true, preventScrollReset: true })} />
               <span role="status">{shown.length} {shown.length === 1 ? 'product' : 'products'}</span>
             </div>
           </div>
-          <h2>Crafted in the villages of <em>Hà Nội</em></h2>
         </div>
         {!shown.length && <p>No product matches “{q}”. <button type="button" className="text" onClick={() => setParams({})}>Show all products</button></p>}
         <ul className="products">
@@ -267,7 +264,6 @@ export function Login() {
     <main className="login">
       <section className="login-side">
         <img className="drum" src="/drum.webp" alt="" />
-        <p className="eyebrow">Mộc Lam Craft · Account</p>
         <h1>Vietnamese heritage, made by hand.</h1>
         <p>Log in to place an order. Your email is the only channel we use to contact you if a payment needs review or a refund.</p>
         <div className="note glass"><b>Our staff never ask for your seed phrase, private key, password or any code</b> – by email, Telegram or phone.</div>

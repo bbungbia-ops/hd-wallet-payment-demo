@@ -46,7 +46,7 @@ export function flyToCart(img) {
   const dx = to.left + to.width / 2 - from.left - from.width / 2
   const dy = to.top + to.height / 2 - from.top - from.height / 2
   const flight = ghost.animate([
-    { transform: 'none', opacity: 1, borderRadius: '14px' },
+    { transform: 'none', opacity: 1, borderRadius: '2px' },
     { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 90}px) scale(0.45) rotate(-8deg)`, opacity: 1, borderRadius: '50%', offset: 0.5 },
     { transform: `translate(${dx}px, ${dy}px) scale(0.06) rotate(12deg)`, opacity: 0.4, borderRadius: '50%' },
   ], { duration: 750, easing: 'cubic-bezier(0.45, 0.05, 0.4, 1)' })
