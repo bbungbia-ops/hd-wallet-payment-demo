@@ -147,12 +147,15 @@ export function createApp({ db, chain, signer, addresses, orders, watcher, rates
   })
 
   // Merchant
-  api.get('/merchant/dashboard', merchant, (req, res) => res.json(orders.dashboard()))
+  api.get('/merchant/dashboard', merchant, (req, res) => res.json({ ...orders.dashboard(), past: archive.totals() }))
   api.get('/merchant/orders/past', merchant, (req, res) => res.json(archive.past().slice(0, 200)))
   api.get('/merchant/orders/:id', merchant, (req, res) => {
     const order = orders.getOrder(id(req.params.id))
-    if (!order) rejectPast(archive.past(), id(req.params.id))
-    if (!order) throw new ApiError(404, 'Order not found.')
+    if (!order) {
+      const saved = archive.past().find((o) => o.order_id === id(req.params.id))
+      if (!saved) throw new ApiError(404, 'Order not found.')
+      return res.json({ ...saved, saved: true })
+    }
     res.json({ ...withReorgs(orders.view(order, { merchant: true })), intact: orders.isIntact(order.order_id) })
   })
   api.get('/merchant/transactions', merchant, (req, res) =>

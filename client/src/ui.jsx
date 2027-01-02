@@ -97,22 +97,28 @@ export const Tabs = ({ tabs, value, onChange, tone = '' }) => (
   </div>
 )
 
+// Trạng thái đơn của lần chạy trước. Đơn đang dở thì ghi là đã đóng, không để như còn đang xử lý.
+export const PastBadge = ({ order: o, raw }) => {
+  if (!o.closed) return <Badge code={o.status} raw={raw} />
+  if (o.status === 'EXPIRED') return <><Badge code={o.status} raw={raw} /><small>Not paid before the network restarted</small></>
+  return <><span className="badge">{raw ? 'CLOSED' : 'Closed'}</span><small>{ORDER_STATUS[o.status]} when the network restarted</small></>
+}
 // Đơn của những lần chạy trước của máy chủ. Chuỗi cũ không còn nên chỉ xem lại được.
-export function PastOrders({ orders, merchant }) {
+export function PastOrders({ orders }) {
   if (!orders?.length) return null
   return (
     <section className="card past">
       <h2>Earlier orders</h2>
       <p className="hint">Saved records from before the local network last restarted. They are not part of the current balance.</p>
       <div className="scroll"><table className="list order-list">
-        <thead><tr><th>Order</th><th>Items</th><th>Total</th><th>ETH amount</th><th>Status</th><th>{merchant ? 'Buyer · deliver to' : 'Deliver to'}</th></tr></thead>
+        <thead><tr><th>Order</th><th>Items</th><th>Total</th><th>ETH amount</th><th>Status</th><th>Deliver to</th></tr></thead>
         <tbody>{orders.map((o) => (
           <tr key={`${o.order_id}-${o.created_at}`}>
             <td><strong>#{o.order_id}</strong><small>{dayTime(o.created_at)}</small></td>
             <td className="wrap">{o.items.map((i) => i.name + (i.quantity > 1 ? ` × ${i.quantity}` : '')).join(', ')}</td>
             <td data-label="Total">{usd(o.total_usd_cents)}</td><td className="mono" data-label="ETH amount">{ethFull(o.amount_eth_wei)}</td>
-            <td><Badge code={o.status} />{o.closed && <small>Closed when the network restarted</small>}</td>
-            <td className="wrap">{merchant && <>{o.email}<br /></>}{o.ship_name} · {o.ship_phone}<br />{o.ship_address}</td>
+            <td><PastBadge order={o} /></td>
+            <td className="wrap">{o.ship_name} · {o.ship_phone}<br />{o.ship_address}</td>
           </tr>
         ))}</tbody>
       </table></div>
