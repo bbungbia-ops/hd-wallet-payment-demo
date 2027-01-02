@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import { api, useAction, usePoll } from '../api.js'
 import { BUYER_TURN, CASE_STATUS, LATE_CHOICE, ORDER_STATUS, SOURCE, block, caseId, dayTime, eth6, ethFull, hms, short, usd } from '../format.js'
 import { useStore } from '../store.jsx'
-import { Ago, Badge, Bar, CaseBadge, CopyButton, DeliverTo, ErrorLine, Hash, Loading, Note, PastOrders, Row, Steps, Tabs, Tag } from '../ui.jsx'
+import { Ago, Badge, Bar, CaseBadge, CopyButton, DeliverTo, ErrorLine, Hash, Loading, Note, PastBadge, Row, Steps, Tabs, Tag } from '../ui.jsx'
 
 const OrderLink = ({ id }) => <Link to={`/merchant/orders/${id}`}><strong>#{id}</strong></Link>
 const Mono = ({ wei }) => <span className="mono">{ethFull(wei)}</span>
@@ -48,21 +48,24 @@ const PARTS = [
 const Sum = ({ wei }) => <p className="sum-eth"><span className="mono">{eth6(wei)}</span> ETH</p>
 
 function Ledger({ data }) {
-  const { totals, refunds } = data
+  const { totals, refunds, past } = data
+  const received = refunds.count > 0 || Object.values(totals).some((wei) => wei !== '0')
   const all = PARTS.reduce((sum, [key]) => sum + BigInt(totals[key]), 0n)
   const share = (key) => (all ? Number((BigInt(totals[key]) * 1000n) / all) / 10 : 0)
   const shown = PARTS.filter(([key]) => BigInt(totals[key]) > 0n)
   return (
     <section className="ledger">
       <div className="ledger-top">
-        <div className="R"><h2><i>R</i>Confirmed revenue</h2><Sum wei={totals.R} /><p className="locked">{usd(data.revenueCents)} at locked rates</p></div>
-        <div className="B"><h2><i>B</i>On-chain balance</h2><Sum wei={totals.B} /><p>Live sum of balances of all order addresses. Not revenue.</p></div>
+        <div className="R">{past.completed ? <>
+          <h2>Confirmed revenue</h2><Sum wei={BigInt(totals.R) + BigInt(past.revenueWei)} /><p className="locked">{usd(data.revenueCents + past.revenueCents)} at locked rates</p>
+          <p className="origin"><span><i>R</i><b>{eth6(totals.R)} ETH</b> on the current chain</span> <span><b>{eth6(past.revenueWei)} ETH</b> from {past.completed} earlier {past.completed === 1 ? 'order' : 'orders'}</span></p>
+        </> : <><h2><i>R</i>Confirmed revenue</h2><Sum wei={totals.R} /><p className="locked">{usd(data.revenueCents)} at locked rates</p></>}</div>
+        <div className="B"><h2><i>B</i>On-chain balance</h2><Sum wei={totals.B} /><p>{!received && past.orders ? 'The local chain starts empty after each restart. Earlier revenue is kept as a record, not as ETH on this chain.' : 'Live sum of balances of all order addresses. Not revenue.'}</p></div>
       </div>
+      {received ? <>
       <div className="ledger-split">
         <div className="title"><h2>Whose ETH is in the order addresses?</h2><p>Only the green part is yours to count as revenue</p></div>
-        {all > 0n
-          ? <div className="split-bar" aria-hidden="true">{shown.map(([key, name]) => <i key={key} className={key} style={{ flexGrow: Math.max(share(key), 1) }} title={`${name}: ${eth6(totals[key])} ETH, ${share(key)}%`} />)}</div>
-          : <p>No ETH yet. The bar fills in when the first payment is found.</p>}
+        {all > 0n && <div className="split-bar" aria-hidden="true">{shown.map(([key, name]) => <i key={key} className={key} style={{ flexGrow: Math.max(share(key), 1) }} title={`${name}: ${eth6(totals[key])} ETH, ${share(key)}%`} />)}</div>}
         <ul className="parts">{PARTS.map(([key, name, help, to]) => (
           <li key={key} className={key}>
             <h3><i>{key}</i>{to ? <Link to={to}>{name}</Link> : name}</h3>
@@ -77,6 +80,7 @@ function Ledger({ data }) {
         {data.balanced ? <Tag tone="green">difference 0 wei ✓</Tag> : <Tag tone="amber">difference {data.differenceWei} wei</Tag>}
       </div>
       <p>The balance check uses exact values; the amounts above it are rounded down to 6 decimals. Paid out in {refunds.count} {refunds.count === 1 ? 'refund' : 'refunds'} (received + gas): <b className="mono">{ethFull(refunds.paidWei)} ETH</b> – already left the order addresses, so it is not in B.</p>
+      </> : <p className="waiting">No payment on the current chain yet. When the first one arrives, this shows whose ETH it is and checks it against the balance.</p>}
     </section>
   )
 }
@@ -90,6 +94,8 @@ export function Dashboard() {
   const { busy, run } = useAction()
   if (!data) return <main className="page"><Loading error={error} retry={refresh} /></main>
   const { counts, caseCounts, orders, scan } = data
+  const saved = (past ?? []).map((o) => ({ ...o, saved: true, tx_hashes: o.tx_hashes.join(' ') }))
+  const total = (s) => (counts[s] ?? 0) + (data.past.counts[s] ?? 0)
   const ok = orders.filter((o) => o.integrity_status === 'OK').length
   const bad = orders.filter((o) => o.integrity_status === 'MISMATCH')
   const down = error || scan.last_error
@@ -97,8 +103,8 @@ export function Dashboard() {
   const text = q.trim().toLowerCase()
   const found = (o) => text.startsWith('#')
     ? String(o.order_id).startsWith(text.slice(1))
-    : String(o.order_id).includes(text) || o.email.includes(text) || (!/^\d+$/.test(text) && (o.address.toLowerCase().includes(text) || o.tx_hashes?.includes(text)))
-  const rows = orders.filter((o) => (status === 'ALL' || o.status === status) && found(o))
+    : String(o.order_id).includes(text) || o.email.includes(text) || (!/^\d+$/.test(text) && (o.address?.toLowerCase().includes(text) || o.tx_hashes?.includes(text)))
+  const rows = [...orders, ...saved].filter((o) => (status === 'ALL' || (o.status === status && (!o.saved || !o.closed || status === 'EXPIRED'))) && found(o))
   return (
     <main className="page">
       <div className="title"><h1>Dashboard</h1><button type="button" className="ghost small aside" disabled={busy} onClick={() => run('check', refresh)}>{busy ? 'Checking…' : 'Re-check child addresses'}</button></div>
@@ -107,7 +113,7 @@ export function Dashboard() {
         <p>Network <b>Hardhat Local · {config.chainId}</b></p>
         <p>Latest block <b>{block(scan.latest_seen_block)}</b></p>
         <p>Last scanned <b>{block(scan.last_scanned_block)}</b>{at && <> · updated <Ago at={at} /></>}</p>
-        <p>Address check <b>{ok} / {orders.length} match</b></p>
+        <p>Address check <b>{orders.length ? `${ok} / ${orders.length} match` : 'no address yet'}</b></p>
       </section>
       {down && <Note tone="red"><b>Cannot reach the blockchain node.</b> Confirmations and the on-chain balance B may be stale; no order status was changed. Retrying every 10 s.</Note>}
       {bad.map((o) => <Note key={o.order_id} tone="red"><b>Address mismatch at index {o.derivation_index}</b> (order #{o.order_id}). The stored address differs from the one derived from xpub. Refunds are blocked until the Merchant reviews it.</Note>)}
@@ -115,19 +121,24 @@ export function Dashboard() {
       <div className="cols-dash">
         <div>
           <section className="card">
-            <div className="title"><h2>Orders by status</h2><span className="hint">{orders.length} orders · {orders.length} addresses issued{orders.length > 0 && ` (index 0–${orders.length - 1})`}</span></div>
-            <ul className="counts">{Object.keys(ORDER_STATUS).map((s) => <li key={s}><Badge code={s} raw /><strong>{counts[s] ?? 0}</strong></li>)}</ul>
+            <div className="title"><h2>Orders by status</h2><span className="hint">{orders.length} on the current chain{orders.length > 0 && ` (address index 0–${orders.length - 1})`}{data.past.orders > 0 && ` · ${data.past.orders} earlier`}{data.past.cutOff > 0 && `, ${data.past.cutOff} of them closed by a restart`}</span></div>
+            <ul className="counts">{Object.keys(ORDER_STATUS).map((s) => <li key={s} className={total(s) ? undefined : 'none'}><Badge code={s} raw /><strong>{total(s)}</strong></li>)}</ul>
           </section>
           <section className="card">
             <div className="title">
               <h2>Orders</h2>
               <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="ALL">Status: All</option>{Object.keys(ORDER_STATUS).map((s) => <option key={s}>{s}</option>)}</select>
               <input type="search" aria-label="Search orders" placeholder="Search order ID, address, tx hash, email…" value={q} onChange={(e) => setQ(e.target.value)} />
-              <span className="aside">{rows.length} of {orders.length} · newest first</span>
+              <span className="aside">{rows.length} of {orders.length + saved.length} · newest first</span>
             </div>
             <div className="scroll"><table className="list">
               <thead><tr><th>Order</th><th>Buyer</th><th>Total</th><th>Amount (ETH)</th><th>Index · address</th><th>Status</th><th>Conf.</th></tr></thead>
-              <tbody>{rows.slice(0, 50).map((o) => (
+              <tbody>{rows.slice(0, 50).map((o) => o.saved ? (
+                <tr key={`${o.order_id}-${o.created_at}`}>
+                  <td><OrderLink id={o.order_id} /></td><td>{o.email}</td><td>{usd(o.total_usd_cents)}</td><td><Mono wei={o.amount_eth_wei} /></td>
+                  <td className="muted">Earlier · {dayTime(o.created_at)}</td><td><PastBadge order={o} raw /></td><td>–</td>
+                </tr>
+              ) : (
                 <tr key={o.order_id}>
                   <td><OrderLink id={o.order_id} /></td><td>{o.email}</td><td>{usd(o.total_usd_cents)}</td><td><Mono wei={o.amount_eth_wei} /></td>
                   <td className="mono" title={`${o.path} ${o.address}`}>{o.derivation_index} · {short(o.address)}</td><td><Badge code={o.status} raw /></td>
@@ -135,23 +146,54 @@ export function Dashboard() {
                 </tr>
               ))}</tbody>
             </table></div>
-            {!orders.length ? <p>No orders yet. Place one in the <Link to="/">shop</Link>.</p> : !rows.length && <p>No order matches this filter.</p>}
+            {!orders.length && !saved.length ? <p>No orders yet. Place one in the <Link to="/">shop</Link>.</p> : !rows.length && <p>No order matches this filter.</p>}
           </section>
         </div>
         <aside className="card">
           <h2>Exception cases</h2>
           <p className="hint">Separate from order status</p>
-          <dl className="case-counts">{Object.keys(CASE_STATUS).map((s) => <div key={s}><dt className="mono">{s}</dt><dd>{caseCounts[s] ?? 0}</dd></div>)}</dl>
+          {Object.keys(caseCounts).length > 0
+            ? <dl className="case-counts">{Object.keys(CASE_STATUS).map((s) => <div key={s}><dt className="mono">{s}</dt><dd>{caseCounts[s] ?? 0}</dd></div>)}</dl>
+            : <p>No cases on the current chain. One opens when a payment is too low, too high or late.</p>}
           <Link className="button blue" to="/merchant/cases">Open exception cases</Link>
           <Note>No “auto refund” anywhere: every refund is checked and signed by the Merchant.</Note>
         </aside>
       </div>
-      <PastOrders orders={past} merchant />
     </main>
   )
 }
 
-
+// Đơn của lần chạy trước: chỉ còn bản ghi, không có địa chỉ hay số xác nhận để đọc từ chuỗi.
+const SavedOrder = ({ order }) => (
+  <main className="page">
+    <p><Link to="/merchant">Back to dashboard</Link></p>
+    <div className="cols-2">
+      <section className="card">
+        <div className="title"><h1>Order #{order.order_id}</h1><div><PastBadge order={order} raw /></div></div>
+        <Note>This order is from before the local network last restarted. Its chain is gone, so this is a saved record.</Note>
+        <table>
+          <thead><tr><th>Product</th><th>Qty</th></tr></thead>
+          <tbody>
+            {order.items.map((i) => <tr key={i.name}><td>{i.name}</td><td>{i.quantity}</td></tr>)}
+            <tr className="sum"><td>Total</td><td><strong>{usd(order.total_usd_cents)}</strong></td></tr>
+          </tbody>
+        </table>
+        <DeliverTo order={order} />
+      </section>
+      <section className="card">
+        <h2 className="label">Order details</h2>
+        <dl>
+          <Row label="Buyer">{order.email}</Row>
+          <Row label="Created">{dayTime(order.created_at)}</Row>
+          {order.completed_at && <Row label="Completed">{dayTime(order.completed_at)}</Row>}
+          <Row label="Amount"><Mono wei={order.amount_eth_wei} /> ETH</Row>
+          <Row label="Locked rate">1 ETH = {usd(order.exchange_rate_usd_cents)}</Row>
+          {order.tx_hashes.map((hash) => <Row key={hash} label="Payment tx"><Hash value={hash} /> <CopyButton value={hash} /></Row>)}
+        </dl>
+      </section>
+    </div>
+  </main>
+)
 
 export function Transactions() {
   const { config } = useStore()
@@ -395,6 +437,7 @@ export function MerchantOrder() {
   const { id } = useParams()
   const { data: order, error, at, refresh } = usePoll(`/merchant/orders/${id}`)
   if (!order) return <main className="page"><Loading error={error} retry={refresh} /></main>
+  if (order.saved) return <SavedOrder order={order} />
   return (
     <main className="page">
       <p><Link to="/merchant">Back to dashboard</Link></p>

@@ -52,7 +52,7 @@ Email khi đó là `owner@moclam.local`, đổi được bằng `MERCHANT_EMAIL`
 npm test
 ```
 
-39 bài kiểm thử chạy hệ thống thật với các tình huống thanh toán, mất khoảng 1 phút. Kết quả đúng là `pass 39`, `fail 0`.
+40 bài kiểm thử chạy hệ thống thật với các tình huống thanh toán, mất khoảng 1 phút. Kết quả đúng là `pass 40`, `fail 0`.
 
 ### Khi gặp lỗi
 
@@ -95,7 +95,7 @@ Có `MAIL_URL` thì đăng ký phải nhập mã 6 số gửi qua email, có "Fo
 
 ## Lưu lâu dài bằng Supabase
 
-Chuỗi Hardhat và đơn đang chạy nằm trong bộ nhớ. Supabase giữ thêm tài khoản khách (mật khẩu đã băm) và bản tóm tắt của mọi đơn, nên sau khi máy chủ khởi động lại khách vẫn đăng nhập được, và đơn cũ hiện ở mục **Earlier orders**. Đơn cũ chỉ xem được, vì chuỗi của chúng không còn.
+Chuỗi Hardhat và đơn đang chạy nằm trong bộ nhớ. Supabase giữ thêm tài khoản khách (mật khẩu đã băm) và bản tóm tắt của mọi đơn, nên sau khi máy chủ khởi động lại khách vẫn đăng nhập được, và đơn cũ vẫn xem được: khách xem ở mục **Earlier orders**, chủ shop xem ngay trong Dashboard. Doanh thu cũ hiện thành dòng riêng, không cộng vào R và Balance check, vì chuỗi chứa số ETH đó không còn. Đơn cũ chưa trả được ghi là hết hạn.
 
 1. Tạo dự án Supabase miễn phí, chạy `supabase/schema.sql` trong SQL Editor.
 2. Điền `SUPABASE_URL` và `SUPABASE_SECRET_KEY` (khóa `sb_secret_…` trong Settings, API Keys) trên Render. Khóa này đọc được mọi dữ liệu, nên không đưa vào mã nguồn hay trình duyệt.

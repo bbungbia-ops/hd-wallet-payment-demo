@@ -53,7 +53,10 @@ export function createArchive({ db, config }) {
           db.run('INSERT INTO customers (email, password_hash, created_at) VALUES (?, ?, ?)', c.email, c.password_hash, c.created_at)
           saved.set(`c:${c.email}`, JSON.stringify(c))
         }
-        past = orders.map(({ data, ...row }) => ({ ...data, ...row, closed: !FINAL.includes(data.status) }))
+        // Chuỗi cũ không còn nên đơn chưa trả không thể trả được nữa: coi như hết hạn.
+        past = orders.map(({ data, ...row }) => ({
+          ...data, ...row, closed: !FINAL.includes(data.status), status: data.status === 'PENDING_PAYMENT' ? 'EXPIRED' : data.status,
+        }))
         console.log(`Đã nạp ${customers.length} tài khoản và ${past.length} đơn cũ từ Supabase${customers.length ? ', ghi được' : ''}.`)
         return
       } catch (error) {
@@ -100,6 +103,21 @@ export function createArchive({ db, config }) {
     isOn: () => enabled,
     lastOrderId: () => past.reduce((max, o) => Math.max(max, o.order_id), 1000),
     past: (email) => (email ? past.filter((o) => o.email === email) : past),
+    // Doanh thu và số đơn của các lần chạy trước. Để riêng với R, vì số ETH này không nằm trên chuỗi hiện tại.
+    totals() {
+      const completed = past.filter((o) => o.status === 'COMPLETED')
+      const counts = {}
+      let cutOff = 0
+      for (const o of past) {
+        if (FINAL.includes(o.status)) counts[o.status] = (counts[o.status] ?? 0) + 1
+        else cutOff++
+      }
+      return {
+        orders: past.length, counts, cutOff, completed: completed.length,
+        revenueWei: completed.reduce((sum, o) => sum + BigInt(o.amount_eth_wei), 0n).toString(),
+        revenueCents: completed.reduce((sum, o) => sum + o.total_usd_cents, 0),
+      }
+    },
     start() {
       if (enabled) timer = setInterval(save, config.archiveIntervalMs ?? 3000)
     },
